@@ -26,7 +26,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 動かし方・確認
 
-ビルド・lint・テストは無い。`index.html` を直接開くか `npx serve .`(マイクを使うなら localhost か HTTPS)。
+ビルド・lint は無い。`index.html` を直接開くか `npx serve .`(マイクを使うなら localhost か HTTPS)。
+
+テストは Playwright(`npm test`、1件だけなら `npx playwright test -g "テスト名"`)。この PC ではブラウザをダウンロードせず `PW_CHANNEL=chrome npm test` で動く。AI・音声入力は `tests/helpers.js` の `mockClaude()` で `window.claude` を差し替え、音声の秒数は `page.clock` で進める。外部通信と画面のエラーは全テスト共通で失敗扱い。判定や文言を変えたらテストの期待値も合わせる。
 単体で開くと `window.claude` が無いので、AI・音声入力・読み上げのフォールバック側の動作になる。変更はこのフォールバック経路でも最後まで練習できることを確認する。
 
 ## 構成

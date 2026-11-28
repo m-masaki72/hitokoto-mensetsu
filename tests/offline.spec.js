@@ -1,0 +1,208 @@
+// window.claude が無い(単体で開いた)ときの練習モード。判定はルールベース。
+const { test, expect, openApp, openDetails, start, answer, lastVerdict, mockClaude } = require("./helpers");
+
+const AMBIG_QS = ["チームでの役割について教えてください。", "大変だったことはありますか？", "強みを教えてください。", "最近気になっていることはありますか？"];
+const LONG = "とても長い説明をずっと続けてしまいます。".repeat(9); // 約36秒(5字/秒)
+
+test.beforeEach(async ({ page }) => { await openApp(page); });
+
+test("練習モードで始まり、最初は自己紹介を求める", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".notice")).toContainText("用意した質問で練習します");
+  await expect(page.locator(".msg.iv").first()).toContainText("自己紹介をお願いします");
+  // 音声入力が無いので文字欄が開いている
+  await expect(page.locator("#typebox")).toBeVisible();
+});
+
+test("自己紹介は60秒が目安", async ({ page }) => {
+  await start(page);
+  await answer(page, "あ".repeat(100)); // 約20秒: 15秒は超えるが60秒以内
+  const v = await lastVerdict(page);
+  expect(v.chips[0]).toBe("約20秒");
+  expect(v.note).toBe("自己紹介は良い長さです。");
+});
+
+test("短く言って返すと「返し ✓」になり、面接官が返しに答える", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, "売上を2割伸ばしました。もう少し詳しく話しましょうか。");
+  const v = await lastVerdict(page);
+  expect(v.chips).toEqual(["約5秒", "返し ✓"]);
+  expect(v.note).toBe("一言で止めて返せています。");
+  await expect(page.locator(".msg.iv").last()).toContainText("はい、その方向で大丈夫です。");
+});
+
+test("返しが無いと一言返すよう促す", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, "売上を2割伸ばしました。");
+  const v = await lastVerdict(page);
+  expect(v.chips).toEqual(["約2秒", "返しなし"]);
+  expect(v.note).toBe("短く言えました。最後に一言、相手に返してみましょう。");
+});
+
+test("長さの判定: 目安以内・長め・長すぎ", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, "あ".repeat(100)); // 20秒: 15〜30秒は長め
+  expect((await lastVerdict(page)).chips[0]).toBe("約20秒・長め");
+  expect((await lastVerdict(page)).note).toBe("少し長めです。結論の一文で切ってみましょう。");
+  await answer(page, LONG);
+  expect((await lastVerdict(page)).chips[0]).toBe("約36秒・長すぎ");
+  expect((await lastVerdict(page)).note).toBe("最初の一文で止めて、続きは聞かれてからで十分です。");
+});
+
+test("目安秒数の設定が判定に効く", async ({ page }) => {
+  await openDetails(page);
+  await page.selectOption("#goal", "30");
+  await start(page);
+  await expect(page.locator("#secs")).toHaveText("0秒 / 60秒"); // 自己紹介中は60秒
+  await answer(page, "営業を5年しています。");
+  await expect(page.locator("#secs")).toHaveText("0秒 / 30秒");
+  await answer(page, "あ".repeat(100));
+  expect((await lastVerdict(page)).chips[0]).toBe("約20秒");
+});
+
+// 意図確認: 抽象的な質問は5問目(自己紹介 → 深掘り3問 → 抽象的な質問)
+async function toAmbiguous(page) {
+  await start(page);
+  for (let i = 0; i < 4; i++) await answer(page, "はい、そうです。");
+  const q = await page.locator(".msg.iv").last().textContent();
+  expect(AMBIG_QS.some(a => q.includes(a)), `抽象的な質問が出ること: ${q}`).toBe(true);
+}
+
+test("抽象的な質問で確認すると「意図確認 ✓」、面接官は意味だけ答える", async ({ page }) => {
+  await toAmbiguous(page);
+  await answer(page, "今の職場でのこと、という意味でよろしいでしょうか。");
+  expect((await lastVerdict(page)).chips).toContain("意図確認 ✓");
+  await expect(page.locator(".msg.iv").last()).toContainText("でお願いします。");
+});
+
+test("抽象的な質問に確認せず答えると「意図確認なし」", async ({ page }) => {
+  await toAmbiguous(page);
+  await answer(page, "リーダーをしています。");
+  const v = await lastVerdict(page);
+  expect(v.chips).toContain("意図確認なし");
+  expect(v.note).toBe("抽象的な質問でした。「〜の話でしょうか」と確認を。");
+});
+
+test("抽象的な質問をオフにすると出ない", async ({ page }) => {
+  await openDetails(page);
+  await page.uncheck("#ambig");
+  await start(page);
+  for (let i = 0; i < 6; i++) await answer(page, "はい、そうです。");
+  for (const q of await page.locator(".msg.iv").allTextContents())
+    expect(AMBIG_QS.some(a => q.includes(a))).toBe(false);
+});
+
+test("フィードバックで付け足しを求めない", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  for (const t of ["はい。", "あ".repeat(100), LONG, "売上を2割伸ばしました。もう少し詳しく話しましょうか。"]) await answer(page, t);
+  await page.click("#endBtn");
+  await expect(page.locator(".review.change")).toBeVisible();
+  const all = (await page.locator(".note, .review").allTextContents()).join("\n");
+  for (const ng of ["もっと詳しく", "結果も", "言い切って", "結論まで"]) expect(all).not.toContain(ng);
+});
+
+test("終了すると振り返りが出て、履歴が次の画面に出る", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, LONG);
+  await answer(page, "売上を2割伸ばしました。もう少し詳しく話しましょうか。");
+  await page.click("#endBtn");
+  const s = page.locator(".summary");
+  await expect(s.locator("h2")).toHaveText("振り返り");
+  await expect(s.locator(".stat")).toHaveCount(4);
+  await expect(s.locator(".stat").first()).toContainText("平均の長さ(自己紹介除く)");
+  // 一番長かった回答の最初の一文を引用する
+  await expect(s.locator(".review.change")).toContainText("「とても長い説明をずっと続けてしまいます。」で止めれば十分でした");
+  await expect(s.locator(".review.keep")).toContainText("伝えたい中身が多い");
+  await expect(page.locator("#dock")).toBeHidden();
+
+  const hist = await page.evaluate(() => JSON.parse(localStorage.getItem("hk-history")));
+  expect(hist).toHaveLength(1);
+  expect(hist[0]).toMatchObject({ turns: 3, hb: 33 });
+
+  await s.getByRole("button", { name: "もう一度練習する" }).click();
+  await expect(page.locator("#lastRun")).toBeVisible();
+  await expect(page.locator("#lastRun")).toContainText("前回: 平均");
+});
+
+test("履歴は直近20回だけ残す", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("hk-history", JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ avg: i, hb: 0, turns: 1 })))));
+  await page.reload();
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await page.click("#endBtn");
+  await expect(page.locator(".summary")).toBeVisible();
+  const hist = await page.evaluate(() => JSON.parse(localStorage.getItem("hk-history")));
+  expect(hist).toHaveLength(20);
+  expect(hist[0].avg).toBe(1);
+});
+
+test("回答前に終了すると「まだ回答がありません」", async ({ page }) => {
+  await start(page);
+  await page.click("#endBtn");
+  await expect(page.locator(".summary")).toContainText("まだ回答がありません。");
+});
+
+test("質問を最後まで進めると逆質問で締めて自動で振り返りになる", async ({ page }) => {
+  await openDetails(page);
+  await page.uncheck("#ambig");
+  await page.selectOption("#theme", "why"); // 5問だけ
+  await start(page);
+  for (let i = 0; i < 6; i++) await answer(page, "はい、そうです。");
+  await expect(page.locator(".msg.iv").last()).toContainText("最後に、何かご質問はありますか");
+  await page.fill("#answer", "入社後に期待される役割を伺えますか。");
+  await page.click("#sendBtn");
+  await expect(page.locator(".msg.iv").last()).toContainText("本日の面接は以上です");
+  await expect(page.locator(".summary")).toBeVisible();
+  // 逆質問は振り返りの集計に入れない
+  expect((await page.evaluate(() => JSON.parse(localStorage.getItem("hk-history"))))[0].turns).toBe(6);
+});
+
+test.describe("音声入力", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install();
+    await mockClaude(page, { dictation: true });
+    await openApp(page);
+  });
+
+  test("話し終えると話した秒数で判定して自動で送る", async ({ page }) => {
+    await start(page);
+    await expect(page.locator("#typebox")).toBeHidden();
+    await page.click("#micBtn");
+    await expect(page.locator("#micBtn")).toHaveClass(/live/);
+    await page.evaluate(() => window.__say("営業を5年しています。"));
+    await page.clock.runFor(8000);
+    await expect(page.locator("#secs")).toHaveText("8秒 / 60秒");
+    await page.click("#micBtn");
+    await expect(page.locator(".msg.me")).toHaveCount(1);
+    expect((await lastVerdict(page)).chips[0]).toBe("約8秒");
+  });
+
+  test("長すぎると面接官が遮る(目安の2倍)", async ({ page }) => {
+    await start(page);
+    await answer(page, "営業を5年しています。");
+    await page.click("#micBtn");
+    await page.evaluate(() => window.__say("ずっと話し続けています。"));
+    await page.clock.runFor(31000);
+    await expect(page.locator(".msg.iv").filter({ hasText: "いったん、そこまでで大丈夫です。" })).toHaveCount(1);
+    const v = await lastVerdict(page);
+    expect(v.chips[0]).toBe("約31秒・長すぎ");
+    expect(v.note).toBe("面接官に遮られました。最初の一文で止めて、相手の顔を見ましょう。");
+  });
+
+  test("遮りをオフにすると遮らない", async ({ page }) => {
+    await openDetails(page);
+    await page.uncheck("#cutIn");
+    await start(page);
+    await answer(page, "営業を5年しています。");
+    await page.click("#micBtn");
+    await page.evaluate(() => window.__say("ずっと話し続けています。"));
+    await page.clock.runFor(40000);
+    await expect(page.locator("#micBtn")).toHaveClass(/live/);
+    await expect(page.locator(".msg.me")).toHaveCount(1);
+  });
+});

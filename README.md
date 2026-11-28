@@ -27,6 +27,25 @@ open index.html
 npx serve .        # マイクを使うなら http://localhost か HTTPS で開く
 ```
 
+## テスト
+
+Playwright で `index.html` を直接開いて確かめます。AI・音声入力は `window.claude` のモックで動かします。
+
+```sh
+npm install
+npx playwright install chromium      # 初回だけ。入っている Chrome を使うなら不要で、PW_CHANNEL=chrome を付ける
+npm test                              # 全部
+npx playwright test tests/ai.spec.js  # ファイルを指定
+npx playwright test -g "意図確認"      # 名前で絞る
+```
+
+| ファイル | 中身 |
+|---|---|
+| `tests/offline.spec.js` | 練習モードの判定(長さ・返し・意図確認)、振り返り、履歴、音声入力と遮り |
+| `tests/ai.spec.js` | AI面接官に送るプロンプト(経歴は囲う・メモは送らない)、HTML を文字で出すこと、失敗時の切り替え |
+| `tests/app.spec.js` | 設定の保存、全部消す、スマホ幅のはみ出し、ライト・ダークのコントラスト |
+| `tests/helpers.js` | 共通の準備。外部への通信と画面のエラーがあれば、どのテストでも失敗にする |
+
 ## いまの動作(Claude の Artifact から持ち出した状態)
 
 このアプリは Claude の Artifact として作ったため、AI・音声入力・読み上げは Claude のランタイム(`window.claude.use(...)`)を使っています。
