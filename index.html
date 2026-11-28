@@ -4,12 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-</head>
-<body>
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>ひとこと面接</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap">
 <style>
 /* Layout: one-screen app. Header / conversation / voice dock. Minimal setup: three choices and a start button. */
 :root{
@@ -17,8 +15,8 @@
   --accent:#1f5f8b; --accent-ink:#ffffff; --iv:#e6eef4;
   --ok:#1d7a4f; --warn:#b26b00; --bad:#b3362d;
   --ok-bg:#e3f3ea; --warn-bg:#fbf0dc; --bad-bg:#f8e3e1; --memo:#fff7d6; --memo-line:#ecdca0;
-  --display:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;
-  --body:"Noto Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --display:"Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+  --body:"Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#10161c; --surface:#18212a; --ink:#e7edf2; --muted:#98a6b3; --line:#2b3743;
@@ -169,6 +167,8 @@ details.gsec{border:0;padding:0}
 details.gsec>summary{font-family:var(--display);font-size:17px;font-weight:700;color:var(--ink);padding:10px 0;border-bottom:1px solid var(--line)}
 .gbody{display:flex;flex-direction:column;gap:10px;padding-top:10px}
 </style>
+</head>
+<body>
 
 <div class="app">
   <header class="pad">
@@ -211,12 +211,13 @@ details.gsec>summary{font-family:var(--display);font-size:17px;font-weight:700;c
           <div class="field">
             <label for="resume">あなたの経歴</label>
             <textarea id="resume" placeholder="職務経歴書の要約や、話したいエピソードを貼り付けると、面接官がそれをもとに質問します。"></textarea>
-            <small>この端末のブラウザにだけ保存されます。AI面接官には、あなたのClaudeアカウント経由で送られます。共用のパソコンでは使い終わったら <button type="button" class="linkbtn" id="clearResume">経歴を消す</button></small>
+            <small>この端末のブラウザにだけ保存されます。AI面接官には、あなたのClaudeアカウント経由で送られます。</small>
           </div>
           <div class="field">
             <label for="memoSetup">面接メモ(手元に置くカンペ)</label>
             <textarea id="memoSetup" placeholder="例:&#10;自己紹介: 営業5年、法人向け&#10;強み: 数字で振り返る&#10;逆質問: 入社後に期待される役割は?"></textarea>
             <small>面接中は下の「メモ」ボタンでいつでも開けます。AI面接官には送られません。</small>
+            <small>共用のパソコンでは使い終わったら <button type="button" class="linkbtn" id="clearAll">経歴・メモ・履歴を消す</button></small>
           </div>
           <div class="row">
             <div class="field"><label for="theme">テーマ</label>
@@ -804,7 +805,13 @@ function showMemo(on){ $("memoPanel").hidden = !on; document.querySelector(".app
 $("memoBtn").onclick = () => showMemo($("memoPanel").hidden);
 $("memoClose").onclick = () => showMemo(false);
 
-$("clearResume").onclick = () => { $("resume").value = ""; $("role").value = ""; saveSettings(); $("clearResume").textContent = "消しました"; };
+$("clearAll").onclick = () => {
+  $("resume").value = ""; $("role").value = ""; saveSettings();
+  $("memo").value = ""; $("memoSetup").value = ""; store.set("hk-memo", "");
+  hist.length = 0; try{ localStorage.removeItem("hk-history"); }catch{}
+  $("lastRun").hidden = true;
+  $("clearAll").textContent = "消しました";
+};
 
 // ---------- guide ----------
 const guide = $("guide");
