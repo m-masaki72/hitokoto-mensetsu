@@ -669,16 +669,20 @@ function browserDictation(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const h = {}, REASON = { "not-allowed":"not_granted", "service-not-allowed":"not_granted", "audio-capture":"unavailable", "language-not-supported":"unavailable" };
-  let r = null, micOk = false;
+  let r = null, mic = "unknown";
+  // マイクの許可の状態を先に知っておく(押したときに待たずに始めるため)
+  try{ navigator.permissions.query({ name:"microphone" }).then(p => { mic = p.state; p.onchange = () => { mic = p.state; }; }, () => {}); }catch{}
   return {
     onPartial: f => (h.partial = f), onFinal: f => (h.final = f), onState: f => (h.state = f),
-    async start(){
-      if (r) return;
-      // Android の Chrome は音声認識からだと許可ダイアログを出さずに止まることがあるので、先にマイクの許可を取る
-      if (!micOk && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
-        try{ (await navigator.mediaDevices.getUserMedia({ audio:true })).getTracks().forEach(t => t.stop()); micOk = true; }
-        catch(e){ throw { code: e && e.name === "NotAllowedError" ? "not_granted" : "unavailable" }; }
-      }
+    start(){
+      if (r) return Promise.resolve();
+      if (mic === "denied") return Promise.reject({ code:"not_granted" });
+      // Android の Chrome は音声認識からだと許可ダイアログを出さずに止まるので、まだなら先に許可だけ取る。
+      // 許可を待つとタップの操作から外れて始まらないため、聞くのは次に押したとき。
+      if (mic === "prompt" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+        return navigator.mediaDevices.getUserMedia({ audio:true }).then(
+          s => { s.getTracks().forEach(t => t.stop()); mic = "granted"; throw { code:"granted" }; },
+          e => { throw { code: e && e.name === "NotAllowedError" ? "not_granted" : "unavailable" }; });
       const rec = r = new SR();
       let text = "", reason, done = false;
       const end = () => { if (done) return; done = true; clearTimeout(guard); r = null; if (text) h.final({ text }); h.state({ state:"idle", reason }); };
@@ -689,7 +693,8 @@ function browserDictation(){
       rec.onresult = e => { text = Array.from(e.results, x => x[0].transcript).reduce((a, t) => t.startsWith(a) ? t : a + t, ""); h.partial({ text }); }; // 前の分を含めて返す端末でも二重にしない
       rec.onerror = e => { reason = REASON[e.error] || e.error; };
       rec.onend = end;
-      try{ rec.start(); }catch{ clearTimeout(guard); r = null; throw { code:"unavailable" }; }
+      try{ rec.start(); }catch{ clearTimeout(guard); r = null; return Promise.reject({ code:"unavailable" }); }
+      return Promise.resolve();
     },
     async stop(){ if (r) r.stop(); },
   };
@@ -742,6 +747,7 @@ $("micBtn").onclick = () => {
     const c = e && e.code;
     if (c === "not_granted" || c === "unavailable"){ dict = null; voiceUnavailable(c); }
     else if (c === "dismissed") $("hint").textContent = "マイクを使うには、もう一度押して許可してください。";
+    else if (c === "granted") $("hint").textContent = "マイクを許可しました。もう一度押して話してください。";
     else $("hint").textContent = `音声入力を始められませんでした(${c || "error"})。もう一度押してください。`;
     arming = false;
   });

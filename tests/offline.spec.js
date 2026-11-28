@@ -281,3 +281,14 @@ test("音声認識が聞き始めないまま固まっても、8秒で打ち切�
   await expect(page.locator("#hint")).toHaveText("音声入力を始められませんでした(timeout)。文字欄でも答えられます。");
   await expect(page.locator("#typebox")).toBeVisible();
 });
+
+test("マイクがまだ許可されていなければ、1回目で許可を取り、2回目で聞き始める", async ({ page }) => {
+  await mockRecognition(page, { perm: "prompt" });
+  await openApp(page);
+  await start(page);
+  await page.click("#micBtn");
+  await expect(page.locator("#hint")).toHaveText("マイクを許可しました。もう一度押して話してください。");
+  await expect(page.locator("#micBtn")).not.toHaveClass(/live/);
+  await page.click("#micBtn");
+  await expect(page.locator("#micBtn")).toHaveClass(/live/);
+});
