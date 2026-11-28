@@ -101,7 +101,7 @@ function normalize(d){
     t = t && typeof t === "object" ? t : {};
     return {
       role: t.role === "iv" ? "iv" : "me",
-      text: str(t.text, LIMITS.text),
+      text: str(t.text, LIMITS.text).replace(/\s*[\r\n]+\s*/g, " "), // 改行で「面接官: …」の行を偽造させない
       sec: Math.min(600, Math.max(1, Math.round(Number(t.sec) || 1))),
       cut: t.cut === true, ambiguous: t.ambiguous === true, reverse: t.reverse === true,
     };
@@ -114,7 +114,7 @@ function normalize(d){
     goal: goalOf(d.goal),
     ambig: d.ambig !== false,
     role: str(d.role, LIMITS.role),
-    resume: str(d.resume, LIMITS.resume),
+    resume: str(d.resume, LIMITS.resume).replace(/"{3,}/g, '"'), // 囲みの """ を閉じさせない
     turns,
   };
 }
@@ -154,7 +154,7 @@ ${profileText(d)}
 # 質問の作り方
 - 決まった質問リストや型は使わない。直前の回答の具体的な言葉を拾い、それを受けた次の質問をその場で考える(例「〇〇とおっしゃいましたが、そのとき△△はどうされましたか」)。
 - ときどき面接官としての受け止めや自社の状況を一言添えてから聞く(例「当社でも〇〇はよく起きるのですが、その場合は?」)。毎回同じ言い方にはしない。
-- 深掘りの方向(やり方・判断の理由・うまくいかなかったとき・周りとの関わり・ほかでも使えるか など)は回答の中身とこの面接官の関心から選ぶ。同じ話題を2〜4問掘ったら、経歴や職種から別の話題に移る。
+- 深掘りの方向(本人が担った役割(チームの成果と本人の行動を分けて聞く)・やり方・判断の理由・数字で言うとどれくらいか・うまくいかなかったとき・周りとの関わり・入社後にも同じようにできるか など)は回答の中身とこの面接官の関心から選ぶ。同じ話題を2〜4問掘ったら、経歴や職種から別の話題に移る。
 ${d.ambig ? "3〜4問に1回、わざと複数の意味に取れる抽象的な質問をする(例「チームでの役割は?」で今か理想か分からない)。そのときは ambiguous を true にする。" : "抽象的な質問はしない。ambiguous は常に false。"}
 
 # 面接官の発話ルール

@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>ひとこと面接 | 一言で止めて相手に返す、AI面接官との面接練習</title>
-<meta name="description" content="AI面接官と声で話す、無料の面接練習アプリ。結論を一言で止める・最後に相手へ返す・抽象的な質問だけ意図を確認する、の3つを1問ごとに判定します。職種・役職・面接官に合わせて質問が変わります。">
+<meta name="description" content="AI面接官と声で話す、無料の面接練習アプリ。結論を一言で止める・必要なときだけ相手へ返す・抽象的な質問だけ意図を確認する、の3つを判定します。職種・役職・面接官に合わせて質問が変わります。">
 <link rel="canonical" href="https://hitokoto.morilab-garage.com/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ひとこと面接">
 <meta property="og:title" content="ひとこと面接 | AI面接官との面接練習">
-<meta property="og:description" content="一言で止めて、相手に返す。声で答える、AI面接官との対話練習。1問ごとに短くフィードバックします。">
+<meta property="og:description" content="一言で止めて、相手に返す。声で答える、AI面接官との対話練習。終わったあとに1問ずつ振り返れます。">
 <meta property="og:url" content="https://hitokoto.morilab-garage.com/">
 <meta property="og:image" content="https://hitokoto.morilab-garage.com/og.png">
 <meta property="og:image:width" content="1200">
@@ -24,7 +24,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"ひとこと面接","url":"https://hitokoto.morilab-garage.com/","description":"AI面接官と声で話す面接練習アプリ。結論を一言で止める・最後に相手へ返す・抽象的な質問だけ意図を確認する、の3つを1問ごとに判定します。","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"image":"https://hitokoto.morilab-garage.com/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"ひとこと面接","url":"https://hitokoto.morilab-garage.com/","description":"AI面接官と声で話す面接練習アプリ。結論を一言で止める・必要なときだけ相手へ返す・抽象的な質問だけ意図を確認する、の3つを判定します。","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"image":"https://hitokoto.morilab-garage.com/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"}}
 </script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -117,6 +117,7 @@ summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .replay{background:none;border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:12px;color:var(--ink)}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font-size:inherit}
 .note{font-size:13px;color:var(--muted);text-align:right}
+.verdict{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .thinking{color:var(--muted);font-size:14px}
 .notice{font-size:13px;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px}
 /* Dock */
@@ -379,7 +380,11 @@ for (const k of FIELDS) if (S[k] != null) $(k).value = S[k];
 for (const k of CHECKS) if (S[k] != null) $(k).checked = S[k];
 const saveSettings = () => { const o = {}; FIELDS.forEach(k => o[k] = $(k).value); CHECKS.forEach(k => o[k] = $(k).checked); store.set("hk-settings", o); };
 const hist = store.get("hk-history", []);
-if (hist.length){ const h = hist[hist.length-1]; $("lastRun").hidden = false; $("lastRun").textContent = `前回: 平均${h.avg}秒・返し方${h.hb}%・${h.turns}往復`; }
+if (hist.length){
+  const h = hist[hist.length-1], trend = hist.slice(-5).map(x => x.avg);
+  $("lastRun").hidden = false;
+  $("lastRun").textContent = `前回: 平均${h.avg}秒${trend.length > 1 ? "(" + trend.join("→") + ")" : ""}・返し方${h.hb}%・${h.turns}往復`;
+}
 
 const state = { started:false, mode:"ai", turns:[], busy:false, offline:null, summarized:false };
 const goal = () => Number($("goal").value) || 15;
@@ -433,7 +438,9 @@ function addMsg(role, text){
   main.append(wrap); scrollDown();
   return wrap;
 }
+// 判定は面接中は隠し、振り返りでまとめて見せる(1問ごとの判定に引っ張られないように)
 function addChips(t){
+  const v = el("div", "verdict"); v.hidden = !state.summarized;
   const box = el("div", "chips");
   const [lc, lt] = lengthChip(t.m.sec, t.g); box.append(el("span", "chip " + lc, lt));
   const clar = clarOf(t), hb = hbOf(t);
@@ -442,9 +449,15 @@ function addChips(t){
   else if (hb === "done") box.append(el("span", "chip ok", "返し ✓"));
   else if (hb === "missed") box.append(el("span", "chip warn", "返すと親切"));
   else if (hb === "extra") box.append(el("span", "chip warn", "返しは不要"));
-  t.wrap.append(box);
+  v.append(box);
   const noteText = t.ev?.note || localNote(t, clar, hb);
-  if (noteText) t.wrap.append(el("div", "note", noteText));
+  if (noteText) v.append(el("div", "note", noteText));
+  if (t.q && !t.reverse){
+    const b = el("button", "replay", "この質問で言い直す");
+    b.onclick = () => begin(t.q);
+    v.append(b);
+  }
+  t.wrap.append(v);
   scrollDown();
 }
 function localNote(t, clar, hb){
@@ -593,9 +606,16 @@ function offlineTurn(lastMe){
 // ---------- flow ----------
 function setBusy(b){ state.busy = b; $("sendBtn").disabled = b; $("micBtn").disabled = b; }
 
-$("startBtn").onclick = async () => {
+$("startBtn").onclick = () => begin(null);
+// retry: 振り返りから同じ質問で言い直すときの、面接官の質問(turn)
+async function begin(retry){
   saveSettings();
   const btn = $("startBtn"); btn.disabled = true; btn.textContent = "準備しています…";
+  if (retry){
+    for (const c of [...main.children]) if (c !== $("setup")) c.remove();
+    Object.assign(state, { turns:[], busy:false, offline:null, summarized:false });
+    cutPending = false; $("answer").value = "";
+  }
   // Android などは操作の中で一度話さないと、あとの読み上げが無音になる
   if (!tts && synthOk && $("ttsOn").checked) try{ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); }catch{}
   await Promise.race([aiP, new Promise(r => setTimeout(r, 10500))]);
@@ -614,8 +634,14 @@ $("startBtn").onclick = async () => {
     notice("AI面接官が使えないため、用意した質問で練習します。");
     state.offline = offlinePlan();
   }
-  await nextInterviewer(null);
-};
+  if (!retry) return nextInterviewer(null);
+  let q = retry.text;
+  if (state.offline){ // 用意した質問なら、その続きから進める
+    const p = state.offline, k = p.qs.findIndex(x => retry.text.endsWith(x.q));
+    if (k >= 0){ q = p.qs[k].q; p.i = k + 1; } else p.i = 1;
+  }
+  interviewerSays(q, retry.ambiguous, { intro: !!retry.intro });
+}
 
 async function nextInterviewer(lastMe){
   setBusy(true);
@@ -652,7 +678,7 @@ async function sendAnswer(){
   const cut = cutPending; cutPending = false;
   revealAll();
   const wrap = addMsg("me", text);
-  const turn = { role:"me", text, m, wrap, g: curGoal(), cut, intro: !!(lastIv && lastIv.intro), reverse: !!(lastIv && lastIv.reverse), wasAmbig: !!(lastIv && lastIv.ambiguous) };
+  const turn = { role:"me", text, m, wrap, q: lastIv, g: curGoal(), cut, intro: !!(lastIv && lastIv.intro), reverse: !!(lastIv && lastIv.reverse), wasAmbig: !!(lastIv && lastIv.ambiguous) };
   state.turns.push(turn);
   $("answer").value = ""; voiceSec = null; voiceSecForText = null; updateMeter(0);
   let cutWrap = null;
@@ -853,6 +879,7 @@ async function showSummary(){
   stopVoice();
   const mine = state.turns.filter(t => t.role === "me" && !t.reverse);
   $("dock").hidden = true; $("stageView").hidden = true; showMemo(false); clearInterval(state.clock);
+  for (const v of main.querySelectorAll(".verdict")) v.hidden = false;
   const box = el("section", "summary");
   box.append(el("h2", null, "振り返り"));
   main.append(box);

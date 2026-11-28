@@ -129,6 +129,42 @@ test("終了すると振り返りが出て、履歴が次の画面に出る", as
   await expect(page.locator("#lastRun")).toContainText("前回: 平均");
 });
 
+test("判定は面接中は隠れていて、振り返りでまとめて出る", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, LONG);
+  await expect(page.locator(".msg.me .chip")).toHaveCount(2);
+  await expect(page.locator(".msg.me .verdict").first()).toBeHidden();
+  await page.click("#endBtn");
+  await expect(page.locator(".msg.me .verdict").last()).toBeVisible();
+  await expect(page.locator(".msg.me").last().locator(".chip").first()).toHaveText("約36秒・長すぎ");
+});
+
+test("振り返りから同じ質問で言い直せて、その続きから進む", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  const q = (await page.locator(".msg.iv").last().textContent()).replace(/^(ありがとうございます。|なるほど。|承知しました。)/, "");
+  await answer(page, LONG);
+  const next = await page.locator(".msg.iv").last().textContent();
+  await page.click("#endBtn");
+  await page.locator(".msg.me").last().getByRole("button", { name: "この質問で言い直す" }).click();
+  await expect(page.locator(".summary")).toHaveCount(0);
+  await expect(page.locator(".msg")).toHaveCount(1);
+  await expect(page.locator(".msg.iv")).toHaveText(q);
+  await expect(page.locator("#dock")).toBeVisible();
+  await answer(page, "売上を2割伸ばしました。");
+  expect(next.endsWith(await page.locator(".msg.iv").last().textContent().then(t => t.replace(/^(ありがとうございます。|なるほど。|承知しました。)/, "")))).toBe(true);
+  await page.click("#endBtn");
+  await expect(page.locator(".msg.me .chip").first()).toHaveText("約2秒");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hk-history")).length)).toBe(2);
+});
+
+test("前回の表示に平均秒数の推移が出る", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("hk-history", JSON.stringify([30, 22, 15].map(avg => ({ avg, hb: 50, turns: 4 })))));
+  await page.reload();
+  await expect(page.locator("#lastRun")).toHaveText("前回: 平均15秒(30→22→15)・返し方50%・4往復");
+});
+
 test("履歴は直近20回だけ残す", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("hk-history", JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ avg: i, hb: 0, turns: 1 })))));
   await page.reload();

@@ -1,7 +1,7 @@
 # ひとこと面接
 
 声で答える、AI面接官との対話型の面接練習アプリです。
-「結論を一言で止める」「大きな話をまとめたときだけ相手へ返す」「抽象的な質問だけ意図を確認する」の3つを、1問ごとに判定します。
+「結論を一言で止める」「大きな話をまとめたときだけ相手へ返す」「抽象的な質問だけ意図を確認する」の3つを判定し、面接が終わってから1問ずつ振り返れます。
 
 - スマホ前提の Zoom 風画面(面接官タイルが話すと光る、自分の小窓、下に操作バー)
 - 職種17種類 × 役職5段階 × 面接官4タイプ(人事・現場・部長・役員)で質問が変わる
@@ -106,8 +106,8 @@ node --test tests/api.test.mjs        # サーバーだけ
 | voice | `speak()` `sayNow()` `browserSpeak()` `setSpeaking()` | 読み上げと、面接官タイルの光り方 |
 | AI interviewer | `aiData()` `aiTurn()` | 送るデータを作り、`HK.normalize` → 呼び出し → `HK.checkTurn` |
 | offline interviewer | `BANK` `AMBIG` `offlinePlan()` `offlineTurn()` | AIが無いときの質問の流れ |
-| flow | `nextInterviewer()` `sendAnswer()` | 1往復の進行、遮り |
+| flow | `begin()` `nextInterviewer()` `sendAnswer()` | 開始・言い直し、1往復の進行、遮り |
 | dictation | `browserDictation()`・`wireDictation()` | 音声入力(無ければブラウザの音声認識)、秒数計測、長すぎたら遮る |
-| summary | `localReview()` `aiReview()` `showSummary()` | 振り返り(強み/テクニック) |
+| summary | `localReview()` `aiReview()` `showSummary()` | 振り返り(強み/テクニック)。面接中は隠していた1問ごとの判定もここで出す |
 
 プロンプト本体は `shared.js` の `turnPrompt()` と `reviewPrompt()` です。
