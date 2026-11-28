@@ -26,7 +26,7 @@ async function serveApp(page, { health = { ok: true }, replies = [] } = {}) {
       sent.push({ path: p, method: req.method(), body: req.postDataJSON() });
       const r = queue.shift();
       if (!r) return route.fulfill({ status: 502, json: { error: "upstream" } });
-      if (r.status) return route.fulfill({ status: r.status, json: r.body });
+      if (r.status) return typeof r.body === "string" ? route.fulfill({ status: r.status, contentType: "text/html", body: r.body }) : route.fulfill({ status: r.status, json: r.body });
       return route.fulfill({ json: r });
     }
     return route.fulfill({ status: 404, body: "" });
@@ -92,6 +92,15 @@ test.describe("画面(サーバー経由)", () => {
     await expect(page.locator("#answer")).toHaveValue("営業を5年しています。");
     await page.click("#sendBtn");
     await expect(page.locator(".msg.iv").last()).toHaveText("次の質問です。");
+  });
+
+  test("Cloudflare の回数制限(本文が HTML の 429)でも回答を戻す", async ({ page }) => {
+    await serveApp(page, { replies: [GREET, { status: 429, body: "<html>Too Many Requests</html>" }, turn("次の質問です。")] });
+    await start(page);
+    await page.fill("#answer", "営業を5年しています。");
+    await page.click("#sendBtn");
+    await expect(page.locator(".notice")).toContainText("少し間をおいてから");
+    await expect(page.locator("#answer")).toHaveValue("営業を5年しています。");
   });
 
   test("最初のあいさつが 429 なら、止まらずに練習モードで始める", async ({ page }) => {

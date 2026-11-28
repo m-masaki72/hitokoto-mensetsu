@@ -362,7 +362,8 @@ async function post(path, d, timeoutMs){
   try{ res = await fetch(path, { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(d), signal: AbortSignal.timeout && AbortSignal.timeout(timeoutMs) }); }
   catch{ throw { code:"network" }; }
   let body = null; try{ body = await res.json(); }catch{}
-  if (!res.ok) throw { code: body && typeof body.error === "string" ? body.error : "server" };
+  // Cloudflare の回数制限は本文が HTML の 429 なので、状態コードでも見分ける
+  if (!res.ok) throw { code: body && typeof body.error === "string" ? body.error : res.status === 429 ? "rate_limited" : "server" };
   return body;
 }
 // サーバー側の待ち時間(1問25秒・振り返り60秒、再試行1回)より少し長く待って、だめなら練習モードへ
@@ -638,7 +639,11 @@ async function begin(retry){
   if (!retry) return nextInterviewer(null);
   let q = retry.text;
   if (state.offline){ // 用意した質問なら、その続きから進める
-    const p = state.offline, k = p.qs.findIndex(x => retry.text.endsWith(x.q));
+    const p = state.offline;
+    let k = p.qs.findIndex(x => retry.text.endsWith(x.q));
+    // 抽象的な質問は組み直すと入らないことがあるので、そのときは差し込む
+    const a = k < 0 && AMBIG.find(x => retry.text.endsWith(x.q));
+    if (a){ p.qs.splice(1, 0, { q:a.q, amb:a.a }); k = 1; }
     if (k >= 0){ q = p.qs[k].q; p.i = k + 1; } else p.i = 1;
   }
   interviewerSays(q, retry.ambiguous, { intro: !!retry.intro });
