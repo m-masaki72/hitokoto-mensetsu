@@ -2,9 +2,16 @@
   "name": "hitokoto-mensetsu",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test && node --test tests/api.test.mjs",
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && wrangler pages dev",
+    "deploy": "npm run build && wrangler pages deploy"
   },
   "devDependencies": {
-    "@playwright/test": "1.48.2"
+    "@playwright/test": "1.48.2",
+    "wrangler": "4.161.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0"
   }
 }

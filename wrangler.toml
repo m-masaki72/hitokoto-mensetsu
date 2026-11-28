@@ -1,0 +1,10 @@
+name = "hitokoto-mensetsu"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# API キーはここに書かない。登録は:
+#   npx wrangler pages secret put ANTHROPIC_API_KEY --project-name hitokoto-mensetsu
+# 別ドメインからも呼ぶ場合だけ、カンマ区切りで足す:
+# [vars]
+# ALLOWED_ORIGINS = "https://example.com"
