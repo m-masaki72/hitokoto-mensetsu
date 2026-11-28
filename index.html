@@ -134,6 +134,8 @@ summary{cursor:pointer;font-size:14px;color:var(--muted)}
 /* Summary */
 .summary{display:flex;flex-direction:column;gap:14px}
 .summary h2{font-family:var(--display);font-size:19px;margin:0}
+.support{font-size:13px;color:var(--muted);text-align:center;margin:0;overflow-wrap:anywhere}
+.support a{color:var(--accent)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 @media (max-width:460px){.stats{grid-template-columns:repeat(2,1fr)}}
 .stat{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
@@ -343,6 +345,7 @@ if (hist.length){ const h = hist[hist.length-1]; $("lastRun").hidden = false; $(
 const state = { started:false, mode:"ai", turns:[], busy:false, offline:null, summarized:false };
 const goal = () => Number($("goal").value) || 15;
 const INTRO_GOAL = 60;
+const SUPPORT_URL = "https://ofuse.me/801de8c8"; // 振り返りの下に出す投げ銭の URL。空にすると出さない
 const lastIvTurn = () => [...state.turns].reverse().find(t => t.role === "iv" && !t.cut);
 const curGoal = () => { const iv = lastIvTurn(); return iv && iv.intro ? INTRO_GOAL : goal(); };
 
@@ -922,6 +925,14 @@ async function showSummary(){
       t.remove();
     }
     renderReview(box, rv || localReview(mine));
+    if (SUPPORT_URL){
+      // 枠の中ではリンクが開かないことがあるので、URL も文字で見せる
+      const p = el("p", "support", "役に立ったら応援してもらえるとうれしいです。");
+      const a = el("a", null, SUPPORT_URL);
+      a.href = SUPPORT_URL; a.target = "_blank"; a.rel = "noopener noreferrer";
+      p.append(el("br"), a);
+      box.append(p);
+    }
   }
   const again = el("button", "primary", "もう一度練習する");
   again.onclick = () => location.reload();

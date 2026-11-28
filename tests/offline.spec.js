@@ -141,10 +141,27 @@ test("履歴は直近20回だけ残す", async ({ page }) => {
   expect(hist[0].avg).toBe(1);
 });
 
-test("回答前に終了すると「まだ回答がありません」", async ({ page }) => {
+test("回答前に終了すると「まだ回答がありません」、投げ銭は出さない", async ({ page }) => {
   await start(page);
   await page.click("#endBtn");
   await expect(page.locator(".summary")).toContainText("まだ回答がありません。");
+  await expect(page.locator(".support")).toHaveCount(0);
+});
+
+test("振り返りの下に投げ銭のリンクを出す", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await page.click("#endBtn");
+  const s = page.locator(".support");
+  await expect(s).toContainText("役に立ったら応援");
+  const a = s.locator("a");
+  await expect(a).toHaveText("https://ofuse.me/801de8c8");
+  await expect(a).toHaveAttribute("href", "https://ofuse.me/801de8c8");
+  await expect(a).toHaveAttribute("target", "_blank");
+  await expect(a).toHaveAttribute("rel", "noopener noreferrer");
+  // 振り返りの後、「もう一度練習する」の前
+  const order = await page.evaluate(() => [...document.querySelector(".summary").children].map(e => e.className || e.tagName));
+  expect(order.slice(-3)).toEqual(["review change", "support", "primary"]);
 });
 
 test("質問を最後まで進めると逆質問で締めて自動で振り返りになる", async ({ page }) => {
