@@ -247,7 +247,7 @@ test.describe("ブラウザの音声認識(公開サイトのスマホなど)", 
     await openApp(page);
     await start(page);
     await page.click("#micBtn");
-    await expect(page.locator("#hint")).toContainText("音声入力が使えません");
+    await expect(page.locator("#hint")).toContainText("マイクが許可されていません");
     await expect(page.locator("#typebox")).toBeVisible();
   });
 });
@@ -267,5 +267,17 @@ test("音声認識が聞き始めずにエラーで終わったら、理由を�
   await start(page);
   await page.click("#micBtn");
   await expect(page.locator("#hint")).toHaveText("音声入力を始められませんでした(network)。文字欄でも答えられます。");
+  await expect(page.locator("#typebox")).toBeVisible();
+});
+
+test("音声認識が聞き始めないまま固まっても、8秒で打ち切って文字欄を開く", async ({ page }) => {
+  await page.clock.install();
+  await mockRecognition(page, { hang: true });
+  await openApp(page);
+  await start(page);
+  await page.click("#micBtn");
+  await expect(page.locator("#hint")).toHaveText("マイクを準備しています…");
+  await page.clock.runFor(8500);
+  await expect(page.locator("#hint")).toHaveText("音声入力を始められませんでした(timeout)。文字欄でも答えられます。");
   await expect(page.locator("#typebox")).toBeVisible();
 });

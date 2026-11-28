@@ -663,25 +663,33 @@ function updateMeter(sec){
 
 // ---------- dictation ----------
 let cutPending = false, listening = false, startedAt = 0, timer = null, voiceSec = null, voiceSecForText = null, base = "", arming = false;
-function voiceUnavailable(){ $("hint").textContent = "ここでは音声入力が使えません。文字欄でキーボードのマイクを使って話せます。"; if (state.started) showTyping(true); }
+function voiceUnavailable(reason){ $("hint").textContent = reason === "not_granted" ? "マイクが許可されていません。サイトの設定でマイクを許可すると話せます。文字欄でも答えられます。" : "ここでは音声入力が使えません。文字欄でキーボードのマイクを使って話せます。"; if (state.started) showTyping(true); }
 // Fallback for viewers without Claude's dictation: the browser's own speech recognition, wrapped in the same interface.
 function browserDictation(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const h = {}, REASON = { "not-allowed":"not_granted", "service-not-allowed":"not_granted", "audio-capture":"unavailable", "language-not-supported":"unavailable" };
-  let r = null;
+  let r = null, micOk = false;
   return {
     onPartial: f => (h.partial = f), onFinal: f => (h.final = f), onState: f => (h.state = f),
     async start(){
       if (r) return;
+      // Android の Chrome は音声認識からだと許可ダイアログを出さずに止まることがあるので、先にマイクの許可を取る
+      if (!micOk && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+        try{ (await navigator.mediaDevices.getUserMedia({ audio:true })).getTracks().forEach(t => t.stop()); micOk = true; }
+        catch(e){ throw { code: e && e.name === "NotAllowedError" ? "not_granted" : "unavailable" }; }
+      }
       const rec = r = new SR();
-      let text = "", reason;
+      let text = "", reason, done = false;
+      const end = () => { if (done) return; done = true; clearTimeout(guard); r = null; if (text) h.final({ text }); h.state({ state:"idle", reason }); };
+      // 聞き始めないまま固まったら打ち切る
+      const guard = setTimeout(() => { reason = reason || "timeout"; try{ rec.abort(); }catch{} end(); }, 8000);
       rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true;
-      rec.onstart = () => h.state({ state:"listening" });
+      rec.onstart = () => { clearTimeout(guard); h.state({ state:"listening" }); };
       rec.onresult = e => { text = Array.from(e.results, x => x[0].transcript).reduce((a, t) => t.startsWith(a) ? t : a + t, ""); h.partial({ text }); }; // 前の分を含めて返す端末でも二重にしない
       rec.onerror = e => { reason = REASON[e.error] || e.error; };
-      rec.onend = () => { r = null; if (text) h.final({ text }); h.state({ state:"idle", reason }); };
-      try{ rec.start(); }catch{ r = null; throw { code:"unavailable" }; }
+      rec.onend = end;
+      try{ rec.start(); }catch{ clearTimeout(guard); r = null; throw { code:"unavailable" }; }
     },
     async stop(){ if (r) r.stop(); },
   };
@@ -715,7 +723,7 @@ function wireDictation(d){
         if (($("autoSend").checked || cutPending) && voiceSecForText) sendAnswer();
         else cutPending = false;
       }
-      if (reason === "not_granted" || reason === "unavailable"){ dict = null; voiceUnavailable(); }
+      if (reason === "not_granted" || reason === "unavailable"){ dict = null; voiceUnavailable(reason); }
       if (reason === "rate_limited") $("hint").textContent = "マイクが混み合っています。少し待ってから押してください。";
       else if (arming && dict){ // 押したのに聞き始めずに終わった(Android の network エラーなど)
         $("hint").textContent = reason && reason !== "no-speech" && reason !== "aborted" ? `音声入力を始められませんでした(${reason})。文字欄でも答えられます。` : "声が聞き取れませんでした。もう一度押してください。";
@@ -732,7 +740,7 @@ $("micBtn").onclick = () => {
   arming = true; $("hint").textContent = "マイクを準備しています…";
   dict.start({ language: "ja" }).catch(e => {
     const c = e && e.code;
-    if (c === "not_granted" || c === "unavailable"){ dict = null; voiceUnavailable(); }
+    if (c === "not_granted" || c === "unavailable"){ dict = null; voiceUnavailable(c); }
     else if (c === "dismissed") $("hint").textContent = "マイクを使うには、もう一度押して許可してください。";
     else $("hint").textContent = `音声入力を始められませんでした(${c || "error"})。もう一度押してください。`;
     arming = false;

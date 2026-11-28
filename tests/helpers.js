@@ -68,22 +68,29 @@ async function mockClaude(page, { replies = null, failSample = null, dictation =
   }, { replies, failSample, dictation });
 }
 
-// ブラウザの音声認識(webkitSpeechRecognition)の代わり。window.__hear(...texts) で聞き取った文字(区切りごと)を入れる。
-// deny: true ならマイクを許可されなかったことに、error を渡せば聞き始めずにそのエラーで終わったことにする。
-async function mockRecognition(page, { deny = false, error = deny ? "not-allowed" : null } = {}) {
-  await page.addInitScript(error => {
+// ブラウザの音声認識(webkitSpeechRecognition)とマイクの許可(getUserMedia)の代わり。
+// window.__hear(...texts) で聞き取った文字(区切りごと)を入れる。
+// deny: マイクを許可しない / error: 聞き始めずにそのエラーで終わる / hang: 聞き始めずに何も起きない
+async function mockRecognition(page, { deny = false, error = null, hang = false } = {}) {
+  await page.addInitScript(({ deny, error, hang }) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (deny) throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
+      return { getTracks: () => [{ stop() {} }] };
+    };
     window.webkitSpeechRecognition = class {
       start() {
         window.__rec = this;
+        if (hang) return;
         queueMicrotask(() => {
           if (error) { this.onerror({ error }); this.onend(); }
           else this.onstart();
         });
       }
       stop() { queueMicrotask(() => this.onend()); }
+      abort() {}
     };
     window.__hear = (...texts) => window.__rec.onresult({ results: texts.map(t => [{ transcript: t }]) });
-  }, error);
+  }, { deny, error, hang });
 }
 
 async function openApp(page) {
