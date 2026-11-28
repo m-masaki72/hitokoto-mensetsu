@@ -20,7 +20,7 @@ const KINDS = {
   review: {
     timeout: 60_000, prompt: HK.reviewPrompt, check: HK.checkReview, beta: true,
     body: {
-      max_tokens: 16000, thinking: { type: "adaptive" },
+      max_tokens: 8000, thinking: { type: "adaptive" },
       output_config: { effort: "medium", format: { type: "json_schema", schema: HK.REVIEW_SCHEMA } },
       fallbacks: "default", betas: ["server-side-fallback-2026-07-01"],
     },

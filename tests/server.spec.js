@@ -154,3 +154,21 @@ test.describe("shared.js", () => {
   });
 });
 
+
+test("公開版の CSP(インラインのスクリプトはハッシュで許可)でも動く", async ({ page }) => {
+  require("child_process").execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: ROOT });
+  const csp = fs.readFileSync(path.join(ROOT, "dist", "_headers"), "utf8").match(/Content-Security-Policy: (.+)/)[1];
+  expect(csp).toMatch(/script-src 'self' 'sha256-[^']+'; /);
+  const blocked = [];
+  page.on("console", m => { if (/Content Security Policy/i.test(m.text())) blocked.push(m.text()); });
+  await page.route(`${ORIGIN}/**`, route => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/") return route.fulfill({ contentType: "text/html", headers: { "content-security-policy": csp }, body: fs.readFileSync(path.join(ROOT, "dist", "index.html")) });
+    if (p === "/shared.js") return route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(ROOT, "dist", "shared.js")) });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto(`${ORIGIN}/`);
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  expect(blocked).toEqual([]);
+});

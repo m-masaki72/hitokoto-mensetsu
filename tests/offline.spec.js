@@ -341,3 +341,16 @@ test("続けて返すと「返しは不要」になり、振り返りでも毎�
   await page.click("#endBtn");
   await expect(page.locator(".review.change")).toContainText("返しは必要なときだけ");
 });
+
+test("意図を確認したあとの回答を言い直すと、元の抽象的な質問から始まる", async ({ page }) => {
+  await toAmbiguous(page);
+  const asked = (await page.locator(".msg.iv").last().textContent());
+  await answer(page, "今の職場でのこと、という意味でよろしいでしょうか。");
+  await answer(page, "リーダーをしています。");
+  await page.click("#endBtn");
+  await page.locator(".msg.me").last().getByRole("button", { name: "この質問で言い直す" }).click();
+  const first = await page.locator(".msg.iv").first().textContent();
+  expect(AMBIG_QS.includes(first) && asked.endsWith(first), `元の質問: ${first}`).toBe(true);
+  await answer(page, "今の職場のことでよろしいですか。");
+  await expect(page.locator(".msg.iv").last()).toContainText("でお願いします。");
+});

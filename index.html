@@ -208,7 +208,7 @@ details.gsec>summary{font-family:var(--display);font-size:17px;font-weight:700;c
     </div>
   </section>
 
-  <main class="pad" id="main">
+  <main class="pad" id="main" aria-live="polite">
     <section class="setup" id="setup">
       <p class="lead">一言で止めて、<wbr>相手に返す。<small>声で答える、AI面接官との対話練習です。</small></p>
       <div class="picks">
@@ -225,6 +225,7 @@ details.gsec>summary{font-family:var(--display);font-size:17px;font-weight:700;c
           <select id="stage"><option value="hr">人事</option><option value="field" selected>現場の担当者</option><option value="head">部長・事業部長</option><option value="exec">役員・社長</option></select></div>
       </div>
       <button class="primary" id="startBtn">面接を始める</button>
+      <p class="last">判定は面接のあと、振り返りでまとめて出ます。</p>
       <p class="last" id="lastRun" hidden></p>
       <details>
         <summary>詳しい設定</summary>
@@ -678,7 +679,10 @@ async function sendAnswer(){
   const cut = cutPending; cutPending = false;
   revealAll();
   const wrap = addMsg("me", text);
-  const turn = { role:"me", text, m, wrap, q: lastIv, g: curGoal(), cut, intro: !!(lastIv && lastIv.intro), reverse: !!(lastIv && lastIv.reverse), wasAmbig: !!(lastIv && lastIv.ambiguous) };
+  // 言い直すときの質問。意図を確認したあとの回答なら、面接官の補足ではなく元の質問
+  const prevMe = [...state.turns].reverse().find(t => t.role === "me");
+  const q = prevMe && prevMe.q && clarOf(prevMe) === "done" ? prevMe.q : lastIv;
+  const turn = { role:"me", text, m, wrap, q, g: curGoal(), cut, intro: !!(lastIv && lastIv.intro), reverse: !!(lastIv && lastIv.reverse), wasAmbig: !!(lastIv && lastIv.ambiguous) };
   state.turns.push(turn);
   $("answer").value = ""; voiceSec = null; voiceSecForText = null; updateMeter(0);
   let cutWrap = null;

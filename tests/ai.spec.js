@@ -163,3 +163,23 @@ test("抽象的な質問のオン・オフがプロンプトに反映される",
   const [{ prompt }] = await prompts(page);
   expect(prompt).toContain("抽象的な質問はしない。ambiguous は常に false。");
 });
+
+test("AIモードでも振り返りから同じ質問で言い直せる(あいさつからやり直さない)", async ({ page }) => {
+  await mockClaude(page, { replies: [GREET, turn("一番の成果は何ですか?"), turn("それはどう進めましたか?"), REVIEW, turn("ほかの方法は検討しましたか?")] });
+  await openApp(page);
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, "売上を2割伸ばしたことです。");
+  await page.click("#endBtn");
+  await expect(page.locator(".review.keep")).toBeVisible();
+  await page.locator(".msg.me").last().getByRole("button", { name: "この質問で言い直す" }).click();
+  await expect(page.locator(".msg.iv")).toHaveText(["一番の成果は何ですか?"]);
+  await answer(page, "新規の開拓です。");
+  await expect(page.locator(".msg.iv").last()).toHaveText("ほかの方法は検討しましたか?");
+  const p = await prompts(page);
+  expect(p).toHaveLength(5);
+  const last = p[4].prompt;
+  expect(last).toContain("面接官: 一番の成果は何ですか?\n候補者(約");
+  expect(last).not.toContain(GREET.reply);
+  expect(last).not.toContain("eval は null");
+});

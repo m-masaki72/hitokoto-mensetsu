@@ -22,7 +22,7 @@
 | `icon.svg` `apple-touch-icon.png` `og.png` | ファビコン・ホーム画面アイコン・共有用の画像 |
 | `robots.txt` `sitemap.xml` | 検索エンジン向け(`/api/` は対象外) |
 | `wrangler.toml` | Cloudflare Pages の設定。公開するのは `dist/` |
-| `scripts/build.mjs` | 公開するファイル(`FILES`)を `dist/` にまとめる |
+| `scripts/build.mjs` | 公開するファイル(`FILES`)を `dist/` にまとめる。`dist/_headers` の script-src は `index.html` のインラインスクリプトのハッシュに置き換える |
 
 ## 動き方
 
@@ -47,7 +47,7 @@ AI面接官は、開いた場所によって自動で切り替わります。ど
 - Origin が同じサイト(と `ALLOWED_ORIGINS`)でなければ 403
 - 本文 256KB まで、入力は上の上限で切る
 - IP ごとに1分20回まで(Workers のインスタンスごとの目安)
-- 1問ごとは `max_tokens` 1024・effort low、振り返りは 16000・effort medium。どちらも構造化出力(JSON スキーマ)で返させる
+- 1問ごとは `max_tokens` 1024・effort low、振り返りは 8000・effort medium。どちらも構造化出力(JSON スキーマ)で返させる
 - 振り返りは server-side fallback(`fallbacks: "default"`)を付けて、混雑時は別のモデルで返す
 
 ## 動かし方

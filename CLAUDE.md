@@ -28,7 +28,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 動かし方・確認
 
-lint は無い。`index.html` を直接開くか `npx serve .`(マイクを使うなら localhost か HTTPS)。`/api` 込みで動かすなら `npm run dev`。公開は `npm run deploy`(`scripts/build.mjs` で `dist/` にまとめて Cloudflare Pages へ)。公開するファイルを足したら `build.mjs` の `FILES` にも足す。
+lint は無い。`index.html` を直接開くか `npx serve .`(マイクを使うなら localhost か HTTPS)。`/api` 込みで動かすなら `npm run dev`。公開は `npm run deploy`(`scripts/build.mjs` で `dist/` にまとめて Cloudflare Pages へ)。公開するファイルを足したら `build.mjs` の `FILES` にも足す。 CSP の script-src は build で index.html のインラインスクリプトのハッシュに置き換わる(インラインの `<script>` やイベント属性を足すときは注意)。
 
 テストは `npm test`(画面は Playwright、`server/api.mjs` は `node --test tests/api.test.mjs`)。1件だけなら `npx playwright test -g "テスト名"`。この PC ではブラウザをダウンロードせず `PW_CHANNEL=chrome npm test` で動く。Artifact 上の AI・音声入力は `tests/helpers.js` の `mockClaude()` で `window.claude` を差し替え、公開サイトの画面は `tests/server.spec.js` の `serveApp()` で架空のオリジンから配って `/api` をモックする。音声の秒数は `page.clock` で進める。外部通信と画面のエラーは全テスト共通で失敗扱い。判定や文言を変えたらテストの期待値も合わせる。
 単体で開くと AI が無いので、AI・音声入力・読み上げのフォールバック側の動作になる。変更はこのフォールバック経路でも最後まで練習できることを確認する。
