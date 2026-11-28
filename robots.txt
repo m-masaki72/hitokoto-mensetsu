@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://hitokoto.morilab-garage.com/sitemap.xml

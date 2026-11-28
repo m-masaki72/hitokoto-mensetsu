@@ -86,7 +86,20 @@ test("title と meta が head の中にある", async ({ page }) => {
     title: document.head.querySelector("title")?.textContent,
     csp: document.head.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
     bodyHasHeadTags: !!document.body.querySelector("title, meta, link[rel=stylesheet]"),
-  }))).toEqual({ title: "ひとこと面接", csp: "object-src 'none'; base-uri 'none'; form-action 'none'", bodyHasHeadTags: false });
+  }))).toEqual({ title: "ひとこと面接 | 一言で止めて相手に返す、AI面接官との面接練習", csp: "object-src 'none'; base-uri 'none'; form-action 'none'", bodyHasHeadTags: false });
+});
+
+test("検索・共有向けの情報(説明・OGP・JSON-LD)がそろっている", async ({ page }) => {
+  const h = await page.evaluate(() => ({
+    desc: document.querySelector('meta[name="description"]')?.content,
+    canonical: document.querySelector('link[rel="canonical"]')?.href,
+    og: document.querySelector('meta[property="og:image"]')?.content,
+    ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent),
+  }));
+  expect(h.desc).toBeTruthy();
+  expect(h.canonical).toBe("https://hitokoto.morilab-garage.com/");
+  expect(h.og).toBe("https://hitokoto.morilab-garage.com/og.png");
+  expect(h.ld).toMatchObject({ "@type": "WebApplication", name: "ひとこと面接", url: h.canonical });
 });
 
 // 幅 390px で横にはみ出さないこと

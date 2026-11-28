@@ -1,5 +1,5 @@
 // window.claude が無い(単体で開いた)ときの練習モード。判定はルールベース。
-const { test, expect, openApp, openDetails, start, answer, lastVerdict, mockClaude } = require("./helpers");
+const { test, expect, openApp, openDetails, start, answer, lastVerdict, mockClaude, mockRecognition } = require("./helpers");
 
 const AMBIG_QS = ["チームでの役割について教えてください。", "大変だったことはありますか？", "強みを教えてください。", "最近気になっていることはありますか？"];
 const LONG = "とても長い説明をずっと続けてしまいます。".repeat(9); // 約36秒(5字/秒)
@@ -221,5 +221,33 @@ test.describe("音声入力", () => {
     await page.clock.runFor(40000);
     await expect(page.locator("#micBtn")).toHaveClass(/live/);
     await expect(page.locator(".msg.me")).toHaveCount(1);
+  });
+});
+
+test.describe("ブラウザの音声認識(公開サイトのスマホなど)", () => {
+  test("Claude の音声入力が無くても、ブラウザの音声認識で話して送れる", async ({ page }) => {
+    await page.clock.install();
+    await mockRecognition(page);
+    await openApp(page);
+    await start(page);
+    await expect(page.locator("#typebox")).toBeHidden();
+    await page.click("#micBtn");
+    await expect(page.locator("#micBtn")).toHaveClass(/live/);
+    await page.evaluate(() => window.__hear("営業を5年しています。"));
+    await expect(page.locator("#answer")).toHaveValue("営業を5年しています。");
+    await page.clock.runFor(6000);
+    await page.click("#micBtn");
+    await expect(page.locator(".msg.me")).toHaveCount(1);
+    await expect(page.locator(".msg.me").last()).toContainText("営業を5年しています。");
+    expect((await lastVerdict(page)).chips[0]).toBe("約6秒");
+  });
+
+  test("マイクを許可されなければ文字入力に切り替える", async ({ page }) => {
+    await mockRecognition(page, { deny: true });
+    await openApp(page);
+    await start(page);
+    await page.click("#micBtn");
+    await expect(page.locator("#hint")).toContainText("音声入力が使えません");
+    await expect(page.locator("#typebox")).toBeVisible();
   });
 });

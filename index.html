@@ -6,7 +6,26 @@
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>ひとこと面接</title>
+<title>ひとこと面接 | 一言で止めて相手に返す、AI面接官との面接練習</title>
+<meta name="description" content="AI面接官と声で話す、無料の面接練習アプリ。結論を一言で止める・最後に相手へ返す・抽象的な質問だけ意図を確認する、の3つを1問ごとに判定します。職種・役職・面接官に合わせて質問が変わります。">
+<link rel="canonical" href="https://hitokoto.morilab-garage.com/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#f3f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10161c" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ひとこと面接">
+<meta property="og:title" content="ひとこと面接 | AI面接官との面接練習">
+<meta property="og:description" content="一言で止めて、相手に返す。声で答える、AI面接官との対話練習。1問ごとに短くフィードバックします。">
+<meta property="og:url" content="https://hitokoto.morilab-garage.com/">
+<meta property="og:image" content="https://hitokoto.morilab-garage.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"ひとこと面接","url":"https://hitokoto.morilab-garage.com/","description":"AI面接官と声で話す面接練習アプリ。結論を一言で止める・最後に相手へ返す・抽象的な質問だけ意図を確認する、の3つを1問ごとに判定します。","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"ja","isAccessibleForFree":true,"image":"https://hitokoto.morilab-garage.com/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"JPY"}}
+</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Layout: one-screen app. Header / conversation / voice dock. Minimal setup: three choices and a start button. */
@@ -213,7 +232,7 @@ details.gsec>summary{font-family:var(--display);font-size:17px;font-weight:700;c
           <div class="field">
             <label for="resume">あなたの経歴</label>
             <textarea id="resume" placeholder="職務経歴書の要約や、話したいエピソードを貼り付けると、面接官がそれをもとに質問します。"></textarea>
-            <small>この端末のブラウザにだけ保存されます。AI面接官を使うときは、経歴と回答が質問づくりのために AI(Anthropic の Claude)へ送られます。運営側では保存しません。<a href="https://morilab-garage.com/privacy/" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a></small>
+            <small>この端末のブラウザにだけ保存されます。AI面接官を使うときは、経歴と回答が質問づくりのために AI(Anthropic の Claude)へ送られます。運営側では保存しません。音声入力はブラウザの音声認識を使うため、声がブラウザの提供元(Chrome なら Google)で文字にされます。<a href="https://morilab-garage.com/privacy/" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a></small>
           </div>
           <div class="field">
             <label for="memoSetup">面接メモ(手元に置くカンペ)</label>
@@ -350,7 +369,7 @@ const serverP = () => /^https?:$/.test(location.protocol)
   ? fetch("/api/health", { cache:"no-store" }).then(r => r.ok ? r.json() : null).then(j => j && j.ok === true ? serverAI : null).catch(() => null)
   : Promise.resolve(null);
 const aiP = use("sample").then(s => s ? sampleAI(s) : serverP()).then(a => { ai = a; return a; });
-use("dictation").then(d => { dict = d; if (d) wireDictation(d); else voiceUnavailable(); });
+use("dictation").then(d => { dict = d || browserDictation(); if (dict) wireDictation(dict); else voiceUnavailable(); });
 use("tts").then(t => { tts = t; if (t) t.onState(({ state: st }) => setSpeaking(st === "speaking" || st === "starting")); });
 
 // ---------- settings ----------
@@ -454,7 +473,7 @@ function browserSpeak(text){
       u.lang = "ja-JP"; u.rate = 1.05;
       const ja = voices.find(v => /^ja/i.test(v.lang)); if (ja) u.voice = ja;
       let started = false;
-      const guard = setTimeout(() => { if (!started){ synth.cancel(); rej({ code:"unavailable" }); } }, 3000);
+      const guard = setTimeout(() => { if (!started){ synth.cancel(); rej({ code:"unavailable" }); } }, 5000);
       u.onstart = () => { started = true; clearTimeout(guard); setSpeaking(true); };
       u.onend = () => { clearTimeout(guard); setSpeaking(false); res(); };
       u.onerror = e => { clearTimeout(guard); setSpeaking(false); rej({ code: started ? "stopped" : "unavailable" }); };
@@ -563,6 +582,8 @@ function setBusy(b){ state.busy = b; $("sendBtn").disabled = b; $("micBtn").disa
 $("startBtn").onclick = async () => {
   saveSettings();
   const btn = $("startBtn"); btn.disabled = true; btn.textContent = "準備しています…";
+  // Android などは操作の中で一度話さないと、あとの読み上げが無音になる
+  if (!tts && synthOk && $("ttsOn").checked) try{ const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); }catch{}
   await Promise.race([aiP, new Promise(r => setTimeout(r, 10500))]);
   state.mode = ai ? "ai" : "offline";
   state.started = true;
@@ -643,6 +664,28 @@ function updateMeter(sec){
 // ---------- dictation ----------
 let cutPending = false, listening = false, startedAt = 0, timer = null, voiceSec = null, voiceSecForText = null, base = "";
 function voiceUnavailable(){ $("hint").textContent = "ここでは音声入力が使えません。文字欄でキーボードのマイクを使って話せます。"; if (state.started) showTyping(true); }
+// Fallback for viewers without Claude's dictation: the browser's own speech recognition, wrapped in the same interface.
+function browserDictation(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return null;
+  const h = {}, REASON = { "not-allowed":"not_granted", "service-not-allowed":"not_granted", "audio-capture":"unavailable", "language-not-supported":"unavailable" };
+  let r = null;
+  return {
+    onPartial: f => (h.partial = f), onFinal: f => (h.final = f), onState: f => (h.state = f),
+    async start(){
+      if (r) return;
+      const rec = r = new SR();
+      let text = "", reason;
+      rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true;
+      rec.onstart = () => h.state({ state:"listening" });
+      rec.onresult = e => { text = Array.from(e.results, x => x[0].transcript).join(""); h.partial({ text }); };
+      rec.onerror = e => { reason = REASON[e.error]; };
+      rec.onend = () => { r = null; if (text) h.final({ text }); h.state({ state:"idle", reason }); };
+      try{ rec.start(); }catch{ r = null; throw { code:"unavailable" }; }
+    },
+    async stop(){ if (r) r.stop(); },
+  };
+}
 function wireDictation(d){
   d.onPartial(({ text }) => { $("answer").value = (base + text).trim(); });
   d.onFinal(({ text }) => { base = (base + text).trim() + " "; $("answer").value = base.trim(); });

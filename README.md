@@ -19,8 +19,10 @@
 | `server/api.mjs` | サーバー側の本体。Origin の確認・回数制限・上限のチェックをして Claude API を呼ぶ |
 | `functions/api/*.js` | Cloudflare Pages Functions の入口(`/api/health` `/api/turn` `/api/review`)。中身は `server/api.mjs` |
 | `_headers` | 公開時のセキュリティヘッダー(CSP など) |
+| `icon.svg` `apple-touch-icon.png` `og.png` | ファビコン・ホーム画面アイコン・共有用の画像 |
+| `robots.txt` `sitemap.xml` | 検索エンジン向け(`/api/` は対象外) |
 | `wrangler.toml` | Cloudflare Pages の設定。公開するのは `dist/` |
-| `scripts/build.mjs` | `index.html` `shared.js` `_headers` を `dist/` にまとめる |
+| `scripts/build.mjs` | 公開するファイル(`FILES`)を `dist/` にまとめる |
 
 ## 動き方
 
@@ -32,7 +34,7 @@ AI面接官は、開いた場所によって自動で切り替わります。ど
 | Claude の Artifact | `window.claude` の `sample`(閲覧者の Claude) |
 | `index.html` を直接開く / `/api` が無い / キー未登録 / 失敗したとき | 用意した質問で進む「練習モード」。振り返りはルールベース |
 
-音声入力は Artifact 上の `dictation` だけで、ほかでは文字入力になります(スマホはキーボードのマイクで話せる)。読み上げは Artifact では `tts`、ほかではブラウザの `speechSynthesis` です。設定・メモ・履歴は端末の localStorage にだけ保存します。
+音声入力は Artifact では `dictation`、ほかではブラウザの音声認識(`webkitSpeechRecognition`。Chrome では音声が Google に送られて文字になる)で、どちらも無ければ文字入力です。読み上げは Artifact では `tts`、ほかではブラウザの `speechSynthesis` です(Android などは開始ボタンの操作の中で一度鳴らしておく)。設定・メモ・履歴は端末の localStorage にだけ保存します。
 
 ### サーバーに送るもの・送らないもの
 
@@ -105,7 +107,7 @@ node --test tests/api.test.mjs        # サーバーだけ
 | AI interviewer | `aiData()` `aiTurn()` | 送るデータを作り、`HK.normalize` → 呼び出し → `HK.checkTurn` |
 | offline interviewer | `BANK` `AMBIG` `offlinePlan()` `offlineTurn()` | AIが無いときの質問の流れ |
 | flow | `nextInterviewer()` `sendAnswer()` | 1往復の進行、遮り |
-| dictation | `wireDictation()` | 音声入力、秒数計測、長すぎたら遮る |
+| dictation | `browserDictation()`・`wireDictation()` | 音声入力(無ければブラウザの音声認識)、秒数計測、長すぎたら遮る |
 | summary | `localReview()` `aiReview()` `showSummary()` | 振り返り(強み/テクニック) |
 
 プロンプト本体は `shared.js` の `turnPrompt()` と `reviewPrompt()` です。

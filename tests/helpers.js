@@ -27,6 +27,8 @@ const test = base.extend({
         const s = JSON.parse(localStorage.getItem("hk-settings") || "null");
         if (!s) localStorage.setItem("hk-settings", JSON.stringify({ ttsOn: false }));
       } catch {}
+      // ブラウザの音声認識は既定で無し(使うテストは mockRecognition で入れる)
+      delete window.SpeechRecognition; delete window.webkitSpeechRecognition;
     });
     await use(page);
     expect(errs, "画面でエラーが出ていないこと").toEqual([]);
@@ -66,6 +68,24 @@ async function mockClaude(page, { replies = null, failSample = null, dictation =
   }, { replies, failSample, dictation });
 }
 
+// ブラウザの音声認識(webkitSpeechRecognition)の代わり。window.__hear(text) で聞き取った文字を入れる。
+// deny: true ならマイクを許可されなかったことにする。
+async function mockRecognition(page, { deny = false } = {}) {
+  await page.addInitScript(deny => {
+    window.webkitSpeechRecognition = class {
+      start() {
+        window.__rec = this;
+        queueMicrotask(() => {
+          if (deny) { this.onerror({ error: "not-allowed" }); this.onend(); }
+          else this.onstart();
+        });
+      }
+      stop() { queueMicrotask(() => this.onend()); }
+    };
+    window.__hear = text => window.__rec.onresult({ results: [[{ transcript: text }]] });
+  }, deny);
+}
+
 async function openApp(page) {
   await page.goto(APP_URL);
 }
@@ -97,4 +117,4 @@ async function lastVerdict(page) {
   };
 }
 
-module.exports = { test, expect, APP_URL, mockClaude, openApp, openDetails, start, answer, lastVerdict };
+module.exports = { test, expect, APP_URL, mockClaude, mockRecognition, openApp, openDetails, start, answer, lastVerdict };
