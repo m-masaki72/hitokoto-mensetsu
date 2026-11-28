@@ -9,7 +9,7 @@ const HK = require("../shared.js");
 const ORIGIN = "https://hitokoto.test";
 const ROOT = path.resolve(__dirname, "..");
 const GREET = { reply: "本日はよろしくお願いします。まず自己紹介をお願いします。", ambiguous: false, reverse: false, closing: false, eval: null };
-const turn = (reply, ev = {}) => ({ reply, ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: false, clarify: "na", note: "短くまとまっています", ...ev } });
+const turn = (reply, ev = {}) => ({ reply, ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: "na", clarify: "na", note: "短くまとまっています", ...ev } });
 const REVIEW = { keep: [{ title: "数字で話せる", detail: "2割が効いています" }], change: [{ title: "最後に返す", detail: "一言添えましょう" }] };
 
 // replies: /api/turn と /api/review に順に返すもの。{ status, body } なら失敗を返す。
@@ -146,7 +146,7 @@ test.describe("shared.js", () => {
   });
 
   test("checkTurn / checkReview は形をそろえ、壊れていれば投げる", () => {
-    expect(HK.checkTurn({ reply: " 質問 ", eval: { clarify: "bad", note: 1 } })).toEqual({ reply: "質問", ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: false, clarify: "na", note: "" } });
+    expect(HK.checkTurn({ reply: " 質問 ", eval: { clarify: "bad", note: 1 } })).toEqual({ reply: "質問", ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: "na", clarify: "na", note: "" } });
     expect(() => HK.checkTurn({ reply: "" })).toThrow();
     expect(() => HK.checkTurn(null)).toThrow();
     expect(() => HK.checkReview({ keep: [], change: [] })).toThrow();

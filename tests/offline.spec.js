@@ -32,13 +32,13 @@ test("短く言って返すと「返し ✓」になり、面接官が返しに�
   await expect(page.locator(".msg.iv").last()).toContainText("はい、その方向で大丈夫です。");
 });
 
-test("返しが無いと一言返すよう促す", async ({ page }) => {
+test("返さずに止めても責めない(返しは場面しだい)", async ({ page }) => {
   await start(page);
   await answer(page, "営業を5年しています。");
   await answer(page, "売上を2割伸ばしました。");
   const v = await lastVerdict(page);
-  expect(v.chips).toEqual(["約2秒", "返しなし"]);
-  expect(v.note).toBe("短く言えました。最後に一言、相手に返してみましょう。");
+  expect(v.chips).toEqual(["約2秒"]);
+  expect(v.note).toBe("一言で止められています。");
 });
 
 test("長さの判定: 目安以内・長め・長すぎ", async ({ page }) => {
@@ -122,7 +122,7 @@ test("終了すると振り返りが出て、履歴が次の画面に出る", as
 
   const hist = await page.evaluate(() => JSON.parse(localStorage.getItem("hk-history")));
   expect(hist).toHaveLength(1);
-  expect(hist[0]).toMatchObject({ turns: 3, hb: 33 });
+  expect(hist[0]).toMatchObject({ turns: 3, hb: 100 }); // 返さなくてよい場面で返さないのも「合っていた」に入る
 
   await s.getByRole("button", { name: "もう一度練習する" }).click();
   await expect(page.locator("#lastRun")).toBeVisible();
@@ -291,4 +291,17 @@ test("マイクがまだ許可されていなければ、1回目で許可を取�
   await expect(page.locator("#micBtn")).not.toHaveClass(/live/);
   await page.click("#micBtn");
   await expect(page.locator("#micBtn")).toHaveClass(/live/);
+});
+
+test("続けて返すと「返しは不要」になり、振り返りでも毎回返さなくてよいと伝える", async ({ page }) => {
+  await start(page);
+  await answer(page, "営業を5年しています。");
+  await answer(page, "売上を2割伸ばしました。詳しくお話ししましょうか。");
+  await answer(page, "顧客の声を聞きました。詳しくお話ししましょうか。");
+  const v = await lastVerdict(page);
+  expect(v.chips).toEqual(["約5秒", "返しは不要"]);
+  expect(v.note).toBe("ここは返さず、答えて止めるだけで十分です。");
+  await answer(page, "チームで分担しました。詳しくお話ししましょうか。");
+  await page.click("#endBtn");
+  await expect(page.locator(".review.change")).toContainText("返しは必要なときだけ");
 });

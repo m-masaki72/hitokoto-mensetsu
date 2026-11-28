@@ -2,7 +2,7 @@
 const { test, expect, mockClaude, openApp, openDetails, start, answer, lastVerdict } = require("./helpers");
 
 const GREET = { reply: "本日はよろしくお願いします。まず簡単に自己紹介をお願いします。", ambiguous: false, reverse: false, closing: false, eval: null };
-const turn = (reply, ev = {}, extra = {}) => ({ reply, ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: true, clarify: "na", note: "一言で止められています", ...ev }, ...extra });
+const turn = (reply, ev = {}, extra = {}) => ({ reply, ambiguous: false, reverse: false, closing: false, eval: { long: false, handback: "done", clarify: "na", note: "一言で止められています", ...ev }, ...extra });
 const REVIEW = { keep: [{ title: "数字で話せる", detail: "2割という数字が効いています" }], change: [{ title: "最後に返す", detail: "一言添えましょう" }] };
 
 const prompts = page => page.evaluate(() => window.__prompts);
@@ -15,7 +15,7 @@ async function fillProfile(page, { resume = "", memo = "", role = "" } = {}) {
 }
 
 test("AI面接官の質問と一言が表示される", async ({ page }) => {
-  await mockClaude(page, { replies: [GREET, turn("なるほど。一番の成果は何ですか?", { handback: false, note: "短くまとまっています" })] });
+  await mockClaude(page, { replies: [GREET, turn("なるほど。一番の成果は何ですか?", { handback: "missed", note: "短くまとまっています" })] });
   await openApp(page);
   await start(page);
   await expect(page.locator(".notice")).toHaveCount(0);
@@ -24,7 +24,7 @@ test("AI面接官の質問と一言が表示される", async ({ page }) => {
   await expect(page.locator(".msg.iv").last()).toHaveText("なるほど。一番の成果は何ですか?");
   const v = await lastVerdict(page);
   expect(v.note).toBe("短くまとまっています");
-  expect(v.chips).toContain("返しなし"); // AI の handback 判定を使う
+  expect(v.chips).toContain("返すと親切"); // AI の handback 判定(場面しだい)を使う
   const p = await prompts(page);
   expect(p).toHaveLength(2);
   expect(p[0].opts).toMatchObject({ modelTier: "quick" });

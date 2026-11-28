@@ -379,7 +379,7 @@ for (const k of FIELDS) if (S[k] != null) $(k).value = S[k];
 for (const k of CHECKS) if (S[k] != null) $(k).checked = S[k];
 const saveSettings = () => { const o = {}; FIELDS.forEach(k => o[k] = $(k).value); CHECKS.forEach(k => o[k] = $(k).checked); store.set("hk-settings", o); };
 const hist = store.get("hk-history", []);
-if (hist.length){ const h = hist[hist.length-1]; $("lastRun").hidden = false; $("lastRun").textContent = `前回: 平均${h.avg}秒・返し${h.hb}%・${h.turns}往復`; }
+if (hist.length){ const h = hist[hist.length-1]; $("lastRun").hidden = false; $("lastRun").textContent = `前回: 平均${h.avg}秒・返し方${h.hb}%・${h.turns}往復`; }
 
 const state = { started:false, mode:"ai", turns:[], busy:false, offline:null, summarized:false };
 const goal = () => Number($("goal").value) || 15;
@@ -412,7 +412,17 @@ function lengthChip(sec, g){
   return ["bad", `約${sec}秒・長すぎ`];
 }
 const clarOf = t => t.ev?.clarify && t.ev.clarify !== "na" ? t.ev.clarify : (t.wasAmbig ? (t.m.clarifyLike ? "done" : "missed") : (t.m.clarifyLike ? "extra" : "na"));
-const hbOf = t => t.ev ? !!t.ev.handback : t.m.handback;
+// 返しは場面しだい: done=返して合っていた / missed=返すと親切だった / extra=不要なのに返した / na=返さなくてよい
+// 練習モードは質問の中身までは分からないので、はっきりした質問や続けての返しだけ extra にし、missed は出さない
+const OPEN_Q = /(教えて|聞かせ|どのよう|どう|なぜ|理由|について|どんな|何を|詳しく)/;
+function hbOf(t){
+  if (t.ev && t.ev.handback) return t.ev.handback;
+  if (!t.m.handback || t.m.clarifyLike) return "na";
+  const i = state.turns.indexOf(t), q = state.turns[i - 1], prevMe = state.turns.slice(0, i).reverse().find(x => x.role === "me");
+  if ((q && !OPEN_Q.test(q.text)) || (prevMe && prevMe.m.handback && !prevMe.m.clarifyLike)) return "extra";
+  return "done";
+}
+const hbFits = t => hbOf(t) === "done" || hbOf(t) === "na";
 
 // ---------- rendering ----------
 const main = $("main");
@@ -429,7 +439,9 @@ function addChips(t){
   const clar = clarOf(t), hb = hbOf(t);
   if (clar === "done") box.append(el("span", "chip ok", "意図確認 ✓"));
   else if (clar === "missed") box.append(el("span", "chip bad", "意図確認なし"));
-  else box.append(el("span", "chip " + (hb ? "ok" : "na"), hb ? "返し ✓" : "返しなし"));
+  else if (hb === "done") box.append(el("span", "chip ok", "返し ✓"));
+  else if (hb === "missed") box.append(el("span", "chip warn", "返すと親切"));
+  else if (hb === "extra") box.append(el("span", "chip warn", "返しは不要"));
   t.wrap.append(box);
   const noteText = t.ev?.note || localNote(t, clar, hb);
   if (noteText) t.wrap.append(el("div", "note", noteText));
@@ -444,8 +456,10 @@ function localNote(t, clar, hb){
   if (m.sec > g * 2) return "最初の一文で止めて、続きは聞かれてからで十分です。";
   if (m.sec > g) return "少し長めです。結論の一文で切ってみましょう。";
   if (clar === "done") return "確認できました。ここで答えを待つのが正解です。";
-  if (!hb) return "短く言えました。最後に一言、相手に返してみましょう。";
-  return "一言で止めて返せています。";
+  if (hb === "extra") return "ここは返さず、答えて止めるだけで十分です。";
+  if (hb === "missed") return "大きな話をまとめたので、一言返すと親切です。";
+  if (hb === "done") return "一言で止めて返せています。";
+  return "一言で止められています。";
 }
 function thinking(text){
   $("ivStatus").textContent = "考えています…";
@@ -792,7 +806,7 @@ function localReview(mine){
   const g = goal();
   const core = mine.filter(t => !t.intro).length ? mine.filter(t => !t.intro) : mine;
   const avg = core.reduce((s, t) => s + t.m.sec, 0) / core.length;
-  const hbRate = mine.filter(hbOf).length / mine.length;
+  const hbDone = mine.filter(t => hbOf(t) === "done"), hbMissed = mine.filter(t => hbOf(t) === "missed"), hbExtra = mine.filter(t => hbOf(t) === "extra");
   const missed = mine.filter(t => clarOf(t) === "missed");
   const done = mine.filter(t => clarOf(t) === "done");
   const extra = mine.filter(t => clarOf(t) === "extra");
@@ -800,14 +814,15 @@ function localReview(mine){
   if (mine.some(t => /[0-9０-９]|割|倍|半分/.test(t.text))) keep.push(["数字で具体的に話せる", "数字は説得力の源です。短くしても、数字だけは残してください。"]);
   if (longs.length) keep.push(["伝えたい中身が多い", "熱意と経験の厚さの表れです。量を減らすのではなく、一回に一つずつ小出しにすれば強みのまま使えます。"]);
   if (avg <= g) keep.push(["短くまとめる力", "結論から話せています。この長さのままで大丈夫です。"]);
-  if (hbRate >= .5) keep.push(["相手に返す姿勢", "会話のボールを渡せています。面接官が聞きたい方向に進めやすくなります。"]);
+  if (hbDone.length && !hbExtra.length) keep.push(["必要なところで返せる", "まとめた話のあとに相手へボールを渡せています。面接官が聞きたい方向に進めやすくなります。"]);
   if (done.length) keep.push(["質問を確かめる落ち着き", "抽象的な質問で一度止まれています。"]);
   if (!keep.length) keep.push(["質問から逃げずに答えている", "どの質問にも自分の言葉で答えられています。"]);
   if (longs.length){
     const t = longs[0];
     change.push(["最初の一文で止める", `一番長かった回答(約${t.m.sec}秒)は「${firstSentence(t.text)}」で止めれば十分でした。続きは面接官が聞いてくれます。`]);
   }
-  if (hbRate < .5) change.push(["最後に一言返す", "言い終えたら「もう少し詳しく話しましょうか」を添えるだけで、一方通行に見えなくなります。"]);
+  if (hbExtra.length >= 2) change.push(["返しは必要なときだけ", "毎回返すとくどく見えます。はっきりした質問には、答えて止めるだけで十分です。"]);
+  else if (hbMissed.length >= 2) change.push(["大きな話のあとは返す", "長い話を一言にまとめたときは「詳しくお話ししましょうか」と添えると、一方通行に見えません。"]);
   if (missed.length){
     const q = ((state.turns[state.turns.indexOf(missed[0]) - 1] || {}).text || "抽象的な質問").replace(/^(はい、その方向で大丈夫です。|ありがとうございます。|なるほど。|承知しました。)/, "");
     change.push(["抽象的な質問は確かめる", `「${q}」のような質問は、「〜の話でしょうか」と一言確認してから答えます。`]);
@@ -848,11 +863,11 @@ async function showSummary(){
     const avg = Math.round(core.reduce((s, t) => s + t.m.sec, 0) / core.length);
     const within = Math.round(mine.filter(t => t.m.sec <= (t.g || goal())).length / mine.length * 100);
     const cuts = mine.filter(t => t.cut).length;
-    const hb = Math.round(mine.filter(t => hbOf(t) || clarOf(t) === "done").length / mine.length * 100);
+    const hb = Math.round(mine.filter(t => hbFits(t) || clarOf(t) === "done").length / mine.length * 100);
     const amb = mine.filter(t => t.wasAmbig), ambOk = amb.filter(t => clarOf(t) === "done").length;
     const stats = el("div", "stats");
     const stat = (v, l) => { const d = el("div", "stat"); d.append(el("b", null, v), el("span", null, l)); stats.append(d); };
-    stat(`${avg}秒`, "平均の長さ(自己紹介除く)"); stat(`${within}%`, cuts ? `目安以内(遮られ${cuts}回)` : "目安以内"); stat(`${hb}%`, "相手に返した"); stat(amb.length ? `${ambOk}/${amb.length}` : "-", "抽象的な質問を確認");
+    stat(`${avg}秒`, "平均の長さ(自己紹介除く)"); stat(`${within}%`, cuts ? `目安以内(遮られ${cuts}回)` : "目安以内"); stat(`${hb}%`, "返し方が場面に合った"); stat(amb.length ? `${ambOk}/${amb.length}` : "-", "抽象的な質問を確認");
     box.append(stats);
     hist.push({ avg, hb, turns: mine.length, at: Date.now() });
     store.set("hk-history", hist.slice(-20));
