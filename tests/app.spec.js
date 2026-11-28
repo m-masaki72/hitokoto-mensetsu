@@ -145,3 +145,9 @@ for (const scheme of ["light", "dark"]) {
     else expect(r.lumBg).toBeGreaterThan(0.5);
   });
 }
+
+// iPhone は 16px 未満の入力欄を触ると画面が拡大される
+test("入力欄の文字は 16px 以上", async ({ page }) => {
+  const sizes = await page.evaluate(() => [...document.querySelectorAll("textarea, input[type=text], select")].map(e => [e.id, parseFloat(getComputedStyle(e).fontSize)]));
+  expect(sizes.filter(([, s]) => s < 16)).toEqual([]);
+});

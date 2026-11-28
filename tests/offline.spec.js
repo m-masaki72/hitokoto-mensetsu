@@ -251,3 +251,21 @@ test.describe("ブラウザの音声認識(公開サイトのスマホなど)", 
     await expect(page.locator("#typebox")).toBeVisible();
   });
 });
+
+test("前の分を含めて返す音声認識(iPhone・Android)でも文字が二重にならない", async ({ page }) => {
+  await mockRecognition(page);
+  await openApp(page);
+  await start(page);
+  await page.click("#micBtn");
+  await page.evaluate(() => window.__hear("営業を", "営業を5年しています。", "よろしいですか"));
+  await expect(page.locator("#answer")).toHaveValue("営業を5年しています。よろしいですか");
+});
+
+test("音声認識が聞き始めずにエラーで終わったら、理由を出して文字欄を開く", async ({ page }) => {
+  await mockRecognition(page, { error: "network" });
+  await openApp(page);
+  await start(page);
+  await page.click("#micBtn");
+  await expect(page.locator("#hint")).toHaveText("音声入力を始められませんでした(network)。文字欄でも答えられます。");
+  await expect(page.locator("#typebox")).toBeVisible();
+});

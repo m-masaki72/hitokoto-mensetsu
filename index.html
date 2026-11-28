@@ -87,7 +87,7 @@ main{overflow-y:auto;padding-block:16px;display:flex;flex-direction:column;gap:1
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field label{font-weight:700;font-size:13px}
 .field small{color:var(--muted);font-size:12px}
-textarea,input[type=text],select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+textarea,input[type=text],select{font-size:max(16px,1em);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
 textarea{resize:vertical;min-height:84px}
 .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 @media (max-width:520px){.picks{grid-template-columns:1fr}}
@@ -143,7 +143,7 @@ summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .memo-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
 .memo-head span{flex:1}
 .memo-head small{font-weight:400;color:var(--muted);font-size:11px}
-.memo textarea{background:transparent;border:1px dashed var(--memo-line);min-height:0;height:clamp(72px,16vh,170px);resize:vertical;font-size:14px;line-height:1.7}
+.memo textarea{background:transparent;border:1px dashed var(--memo-line);min-height:0;height:clamp(72px,16vh,170px);resize:vertical;line-height:1.7}
 .app.memo-open .tile{height:clamp(120px,20vh,220px)}
 .app.memo-open .avatar{width:clamp(56px,9vh,90px)}
 .ctlgroup{justify-self:start;display:flex;gap:2px}
@@ -357,7 +357,7 @@ const sampleAI = s => ({
 });
 async function post(path, d, timeoutMs){
   let res;
-  try{ res = await fetch(path, { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(d), signal: AbortSignal.timeout(timeoutMs) }); }
+  try{ res = await fetch(path, { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(d), signal: AbortSignal.timeout && AbortSignal.timeout(timeoutMs) }); }
   catch{ throw { code:"network" }; }
   let body = null; try{ body = await res.json(); }catch{}
   if (!res.ok) throw { code: body && typeof body.error === "string" ? body.error : "server" };
@@ -662,7 +662,7 @@ function updateMeter(sec){
 }
 
 // ---------- dictation ----------
-let cutPending = false, listening = false, startedAt = 0, timer = null, voiceSec = null, voiceSecForText = null, base = "";
+let cutPending = false, listening = false, startedAt = 0, timer = null, voiceSec = null, voiceSecForText = null, base = "", arming = false;
 function voiceUnavailable(){ $("hint").textContent = "ここでは音声入力が使えません。文字欄でキーボードのマイクを使って話せます。"; if (state.started) showTyping(true); }
 // Fallback for viewers without Claude's dictation: the browser's own speech recognition, wrapped in the same interface.
 function browserDictation(){
@@ -678,8 +678,8 @@ function browserDictation(){
       let text = "", reason;
       rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true;
       rec.onstart = () => h.state({ state:"listening" });
-      rec.onresult = e => { text = Array.from(e.results, x => x[0].transcript).join(""); h.partial({ text }); };
-      rec.onerror = e => { reason = REASON[e.error]; };
+      rec.onresult = e => { text = Array.from(e.results, x => x[0].transcript).reduce((a, t) => t.startsWith(a) ? t : a + t, ""); h.partial({ text }); }; // 前の分を含めて返す端末でも二重にしない
+      rec.onerror = e => { reason = REASON[e.error] || e.error; };
       rec.onend = () => { r = null; if (text) h.final({ text }); h.state({ state:"idle", reason }); };
       try{ rec.start(); }catch{ r = null; throw { code:"unavailable" }; }
     },
@@ -692,7 +692,7 @@ function wireDictation(d){
   d.onState(({ state: s, reason }) => {
     const mic = $("micBtn");
     if (s === "listening"){
-      listening = true; mic.classList.add("live"); $("selfTile").classList.add("live"); mic.setAttribute("aria-label", "話し終えた");
+      listening = true; arming = false; mic.classList.add("live"); $("selfTile").classList.add("live"); mic.setAttribute("aria-label", "話し終えた");
       stopVoice();
       startedAt = performance.now();
       clearInterval(timer);
@@ -717,6 +717,11 @@ function wireDictation(d){
       }
       if (reason === "not_granted" || reason === "unavailable"){ dict = null; voiceUnavailable(); }
       if (reason === "rate_limited") $("hint").textContent = "マイクが混み合っています。少し待ってから押してください。";
+      else if (arming && dict){ // 押したのに聞き始めずに終わった(Android の network エラーなど)
+        $("hint").textContent = reason && reason !== "no-speech" && reason !== "aborted" ? `音声入力を始められませんでした(${reason})。文字欄でも答えられます。` : "声が聞き取れませんでした。もう一度押してください。";
+        if (reason && reason !== "no-speech" && reason !== "aborted") showTyping(true);
+      }
+      arming = false;
     }
   });
 }
@@ -724,10 +729,13 @@ $("micBtn").onclick = () => {
   if (!dict){ voiceUnavailable(); return; }
   if (listening){ dict.stop().catch(() => {}); return; }
   base = $("answer").value ? $("answer").value.trim() + " " : "";
+  arming = true; $("hint").textContent = "マイクを準備しています…";
   dict.start({ language: "ja" }).catch(e => {
     const c = e && e.code;
     if (c === "not_granted" || c === "unavailable"){ dict = null; voiceUnavailable(); }
     else if (c === "dismissed") $("hint").textContent = "マイクを使うには、もう一度押して許可してください。";
+    else $("hint").textContent = `音声入力を始められませんでした(${c || "error"})。もう一度押してください。`;
+    arming = false;
   });
 };
 
