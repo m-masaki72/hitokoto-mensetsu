@@ -647,6 +647,7 @@ async function begin(retry){
     if (k >= 0){ q = p.qs[k].q; p.i = k + 1; } else p.i = 1;
   }
   interviewerSays(q, retry.ambiguous, { intro: !!retry.intro });
+  updateMeter(0); // 自己紹介なら目安が60秒になる
 }
 
 async function nextInterviewer(lastMe){
@@ -661,6 +662,7 @@ async function nextInterviewer(lastMe){
       notice(code === "not_granted" ? "AIの利用が許可されなかったので、用意した質問で続けます。" : "AI面接官に接続できなかったので、用意した質問で続けます。");
       state.mode = "offline";
       state.offline = offlinePlan();
+      if (lastMe) state.offline.i = 1; // 途中からなら自己紹介は聞き直さない
       r = offlineTurn(null);
     }
   } else {

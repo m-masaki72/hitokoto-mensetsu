@@ -89,6 +89,7 @@ node --test tests/api.test.mjs        # サーバーだけ
 | `tests/ai.spec.js` | Artifact 上の AI面接官(`window.claude` のモック): プロンプト、HTML を文字で出すこと、失敗時の切り替え |
 | `tests/server.spec.js` | 公開サイトの画面(`/api` のモック): 送る中身、練習モードへの切り替え。`shared.js` の整え方と検証 |
 | `tests/api.test.mjs` | `server/api.mjs`: Claude API への送り方、Origin・上限・回数制限、失敗時の返し方(Claude への通信はモック) |
+| `tests/flows.spec.js` | 全部の職種・役職・面接官とテーマで最後まで通す、読み上げと本番モード、二重送信、途中で AI が落ちたとき、タッチ操作 |
 | `tests/app.spec.js` | 設定の保存、全部消す、スマホ幅のはみ出し、ライト・ダークのコントラスト |
 | `tests/helpers.js` | 共通の準備。外部への通信と画面のエラーがあれば、どのテストでも失敗にする |
 
