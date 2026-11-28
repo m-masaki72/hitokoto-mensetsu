@@ -1,0 +1,72 @@
+# ひとこと面接
+
+声で答える、AI面接官との対話型の面接練習アプリです。
+「結論を一言で止める」「最後に相手へ返す」「抽象的な質問だけ意図を確認する」の3つを、1問ごとに判定します。
+
+- スマホ前提の Zoom 風画面(面接官タイルが話すと光る、自分の小窓、下に操作バー)
+- 職種16種類 × 役職5段階 × 面接官4タイプ(人事・現場・部長・役員)で質問が変わる
+- 自己紹介から始まり、深掘り(どうやった → 他の方法 → 立て直し → 予防)を経て、逆質問で締める
+- 話が長すぎると面接官が途中で遮る
+- 終了後に「変えなくていい強み」と「変えたほうがいいテクニック」に分けて解説
+- 面接のコツ(7分野)、手元の面接メモ
+
+## ファイル
+
+| ファイル | 中身 |
+|---|---|
+| `index.html` | アプリ本体。HTML・CSS・JS がこの1ファイルに入っています。外部依存は Google Fonts のみ |
+| `README.md` | このファイル |
+| `CLAUDE.md` | Claude Code で作業するときの前提とルール |
+
+## 動かし方
+
+```sh
+# どちらか
+open index.html
+npx serve .        # マイクを使うなら http://localhost か HTTPS で開く
+```
+
+## いまの動作(Claude の Artifact から持ち出した状態)
+
+このアプリは Claude の Artifact として作ったため、AI・音声入力・読み上げは Claude のランタイム(`window.claude.use(...)`)を使っています。
+`index.html` を単体で開くと `window.claude` が無いので、自動で次のように切り替わります。そのままでも最後まで練習できます。
+
+| 機能 | Claude 上 | 単体で開いたとき |
+|---|---|---|
+| AI面接官・AIの振り返り | `sample`(閲覧者の Claude) | 用意した質問で進む「練習モード」、振り返りはルールベース |
+| 音声入力 | `dictation` | 文字入力(スマホはキーボードのマイクで話せる) |
+| 質問の読み上げ | `tts`(面接官ごとに声が違う) | ブラウザの `speechSynthesis`(日本語の声がある場合) |
+| 設定・メモ・履歴の保存 | `localStorage` | 同じ |
+
+## 一般公開するアプリにするための作業
+
+Claude Code でこの順に進めるのがおすすめです。
+
+1. **AI面接官をサーバー経由にする**
+   - `sample.json(prompt, opts)` を呼んでいる箇所は2つです: `aiTurn()`(1問ごと、速さ重視)と `aiReview()`(終了後の解説)。
+   - 小さなサーバー関数(Cloudflare Workers / Vercel Functions など)を作り、そこから Claude API を呼ぶ。API キーは必ずサーバー側に置く。
+   - プロンプトは `buildPrompt()` と `aiReview()` の中にそのまま使えます。返り値は JSON(形はプロンプト末尾に記載)。
+   - 1問ごとは速いモデル、振り返りは標準モデルが目安。
+2. **音声入力をブラウザ標準にする**
+   - `wireDictation(d)` は `onPartial` / `onFinal` / `onState` を受け取る作りです。Web Speech API(`SpeechRecognition`、`lang = "ja-JP"`)で同じ形の小さなラッパーを作れば、そのまま差し替えられます。
+   - マイクは HTTPS 必須。iOS Safari は対応状況に差があるので、文字入力の逃げ道は残す。
+3. **読み上げ**
+   - `browserSpeak()` がすでにブラウザ音声の実装です。より自然な声にするならクラウドTTSをサーバー経由で。
+4. **公開前のチェック**
+   - API の利用料: 1人あたりの回数制限、連打対策
+   - 経歴やメモを送る範囲の説明(現状、メモはAIに送らない。経歴は送る)とプライバシーポリシー
+   - ホスティング: 静的サイト(GitHub Pages / Cloudflare Pages / Vercel)+ 上のサーバー関数
+
+## コードの地図(`index.html` の `<script>`)
+
+| 区切り | 主な関数・定数 | 役割 |
+|---|---|---|
+| capabilities | `use()` | Claude ランタイムの取得。無ければ `null` |
+| profiles | `JOBS` `LEVELS` `STAGES` | 職種・役職・面接官ごとの観点、質問、コツ |
+| local metrics | `metrics()` `HANDBACK` `CLARIFY` | 長さ・返し・意図確認の判定(ルールベース) |
+| voice | `speak()` `sayNow()` `browserSpeak()` `setSpeaking()` | 読み上げと、面接官タイルの光り方 |
+| AI interviewer | `buildPrompt()` `aiTurn()` | AI面接官のプロンプトと呼び出し |
+| offline interviewer | `BANK` `AMBIG` `offlinePlan()` `offlineTurn()` | AIが無いときの質問の流れ |
+| flow | `nextInterviewer()` `sendAnswer()` | 1往復の進行、遮り |
+| dictation | `wireDictation()` | 音声入力、秒数計測、長すぎたら遮る |
+| summary | `localReview()` `aiReview()` `showSummary()` | 振り返り(強み/テクニック) |
